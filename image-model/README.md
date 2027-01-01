@@ -1,8 +1,8 @@
-# BLACKBOX Relational Pixel Field (RPF)
+# BLACKBOX Relational Pixel Field (RPF) v2
 
-RPF is the project-authored experimental image-generation mechanism in this repository. It is not a VAE, GAN, diffusion model, or imported pretrained model. It learns a class-specific spatial seed field, refines that field through learned local relations, then maps the result to RGB pixels.
+RPF is the project-authored experimental image-learning mechanism in this repository. It is not a pretrained model and does not download or call an external AI service. It learns class-specific spatial fields, per-training-image memory codes, a local relation update rule, and an RGB output mapping from the user's local dataset.
 
-## Data
+## Dataset
 
 Place your own licensed images in class-named folders:
 
@@ -15,7 +15,7 @@ data/images/
     001.png
 ```
 
-The current prompt parser selects a class by matching its folder name. It is not open-ended language understanding.
+Each folder is a class. The current prompt parser selects a class when the prompt contains that folder name. It does not understand arbitrary natural-language instructions.
 
 ## Train
 
@@ -29,8 +29,10 @@ Checkpoint: `data/models/blackbox-rpf.pt`. CPU is supported.
 ## Generate
 
 ```bash
-python image-model/generate.py --prompt "landscape at sunset" --output data/generated/result.png
+python image-model/generate.py --prompt "landscape at sunset" --output data/generated/result.png --seed 11
 ```
+
+Different seeds can select different learned training-image memory codes in the selected class. This is a learned class/sample-conditioned synthesis experiment, not unrestricted text-to-image generation.
 
 ## Verification
 
@@ -38,4 +40,6 @@ python image-model/generate.py --prompt "landscape at sunset" --output data/gene
 python image-model/smoke_test.py
 ```
 
-The smoke test creates a tiny temporary dataset, trains from random initialization, and verifies a valid PNG. It does not evaluate aesthetic quality. RPF is authored for BLACKBOX, but no claim is made that every idea is globally unprecedented; that requires independent literature and patent review. The current small spatial field is experimental and does not produce photorealistic images.
+The automated test trains from random initialization on a temporary dataset, verifies an actual PNG, checks that the output is non-constant, and checks repeatability for a fixed seed. This verifies the pipeline, not aesthetic quality or generalization.
+
+RPF is authored for BLACKBOX, but no claim is made that every idea is globally unprecedented; similarity to prior research requires independent literature and patent review. The current small field and training setup are not photorealistic.
