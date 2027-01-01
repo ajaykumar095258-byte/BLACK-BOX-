@@ -1,4 +1,4 @@
-"""Train the BLACKBOX Relational Pixel Field from local labeled images."""
+"""Train BLACKBOX RPF v2 from local labeled image folders."""
 import argparse
 import json
 import random
@@ -18,10 +18,13 @@ class FolderImages(Dataset):
         if not self.classes:
             raise ValueError(f"No class folders found in {root}")
         self.items = []
+        self.class_sample_ids = {name: [] for name in self.classes}
         for label, name in enumerate(self.classes):
             for path in sorted((root / name).rglob("*")):
                 if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".bmp", ".webp"}:
-                    self.items.append((path, label))
+                    sample_id = len(self.items)
+                    self.items.append((path, label, sample_id))
+                    self.class_sample_ids[name].append(sample_id)
         if not self.items:
             raise ValueError(f"No supported images found under {root}")
 
@@ -29,11 +32,12 @@ class FolderImages(Dataset):
         return len(self.items)
 
     def __getitem__(self, index):
-        path, label = self.items[index]
-        image = Image.open(path).convert("RGB").resize((self.image_size, self.image_size))
-        pixels = torch.tensor(list(image.getdata()), dtype=torch.float32).view(
-            self.image_size, self.image_size, 3).permute(2, 0, 1) / 255.0
-        return pixels, label
+        path, label, sample_id = self.items[index]
+        with Image.open(path) as source:
+            image = source.convert("RGB").resize((self.image_size, self.image_size))
+            pixels = torch.tensor(list(image.getdata()), dtype=torch.float32).view(
+                self.image_size, self.image_size, 3).permute(2, 0, 1) / 255.0
+        return pixels, label, sample_id
 
 
 def train(data_dir: Path, output: Path, epochs: int = 10, batch_size: int = 8,
@@ -45,16 +49,17 @@ def train(data_dir: Path, output: Path, epochs: int = 10, batch_size: int = 8,
     torch.set_num_threads(1)
     dataset = FolderImages(data_dir, image_size)
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=True)
-    model = RelationalPixelField(len(dataset.classes), field_size, steps)
-    optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
+    model = RelationalPixelField(len(dataset.classes), len(dataset), field_size, steps)
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.004)
     history = []
     for _ in range(epochs):
         total = 0.0
-        for images, labels in loader:
-            prediction = model(labels, image_size=image_size)
+        for images, labels, sample_ids in loader:
+            prediction = model(labels, sample_ids, image_size=image_size)
             pixel_loss = torch.nn.functional.l1_loss(prediction, images)
-            smooth_loss = (prediction[:, :, 1:, :] - prediction[:, :, :-1, :]).abs().mean()
-            loss = pixel_loss + 0.02 * smooth_loss
+            horizontal = (prediction[:, :, :, 1:] - prediction[:, :, :, :-1]).abs().mean()
+            vertical = (prediction[:, :, 1:, :] - prediction[:, :, :-1, :]).abs().mean()
+            loss = pixel_loss + 0.008 * (horizontal + vertical)
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
@@ -63,13 +68,15 @@ def train(data_dir: Path, output: Path, epochs: int = 10, batch_size: int = 8,
     output.parent.mkdir(parents=True, exist_ok=True)
     torch.save({
         "state_dict": model.state_dict(), "classes": dataset.classes,
+        "class_sample_ids": dataset.class_sample_ids, "sample_count": len(dataset),
         "image_size": image_size, "field_size": field_size, "steps": steps,
-        "architecture": "BLACKBOX-Relational-Pixel-Field-v1",
-        "epochs": epochs, "samples": len(dataset), "loss": history[-1],
+        "latent_size": model.latent_size,
+        "architecture": "BLACKBOX-Relational-Pixel-Field-v2",
+        "epochs": epochs, "samples": len(dataset), "loss_history": history,
     }, output)
     return {"checkpoint": str(output), "classes": dataset.classes,
             "samples": len(dataset), "epochs": epochs, "loss": history[-1],
-            "architecture": "BLACKBOX-Relational-Pixel-Field-v1"}
+            "architecture": "BLACKBOX-Relational-Pixel-Field-v2"}
 
 
 def main():
