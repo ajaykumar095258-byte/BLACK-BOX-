@@ -1,0 +1,42 @@
+name: BLACKBOX Real Photo Training
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "image-model/prepare_coco.py"
+      - "image-model/train.py"
+      - "image-model/model.py"
+      - ".github/workflows/image-training.yml"
+permissions:
+  contents: read
+jobs:
+  train-real-photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install image training dependencies
+        run: python -m pip install --no-cache-dir -r image-model/requirements.txt
+      - name: Download and license-filter real photographs
+        run: python image-model/prepare_coco.py --limit 2500
+      - name: Train BLACKBOX from random initialization on real photographs
+        run: python image-model/train.py --data data/images --output data/models/blackbox-rpf-real.pt --epochs 10 --batch-size 16 --image-size 64
+      - name: Generate a sample from the trained checkpoint
+        shell: bash
+        run: |
+          CLASS_NAME="$(python -c 'import torch; print(torch.load("data/models/blackbox-rpf-real.pt", map_location="cpu", weights_only=True)["classes"][0])')"
+          python image-model/generate.py --checkpoint data/models/blackbox-rpf-real.pt --prompt "$CLASS_NAME" --output data/generated/real-photo-training-sample.png --seed 11
+      - name: Upload trained checkpoint, manifest and sample
+        uses: actions/upload-artifact@v4
+        with:
+          name: blackbox-real-photo-training
+          path: |
+            data/models/blackbox-rpf-real.pt
+            data/images/dataset-manifest.json
+            data/generated/real-photo-training-sample.png
+          if-no-files-found: error
+          retention-days: 14
