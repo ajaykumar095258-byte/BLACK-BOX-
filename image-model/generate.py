@@ -1,4 +1,4 @@
-"""Generate a PNG with a trained BLACKBOX Relational Pixel Field."""
+"""Generate a class-conditioned image using a trained BLACKBOX RPF checkpoint."""
 import argparse
 import json
 from pathlib import Path
@@ -10,7 +10,7 @@ from model import RelationalPixelField
 
 
 def generate(checkpoint: Path, prompt: str, output: Path, seed: int = 11):
-    if not prompt.strip():
+    if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("prompt must not be empty")
     if not checkpoint.is_file():
         raise FileNotFoundError(f"Model checkpoint not found: {checkpoint}")
@@ -21,17 +21,28 @@ def generate(checkpoint: Path, prompt: str, output: Path, seed: int = 11):
     matches = [name for name in classes if name.casefold() in prompt.casefold()]
     if not matches:
         raise ValueError("Prompt must include one trained class: " + ", ".join(classes))
-    label_name = max(matches, key=len)
-    model = RelationalPixelField(len(classes), saved["field_size"], saved["steps"])
+    class_name = max(matches, key=len)
+    choices = saved["class_sample_ids"][class_name]
+    if not choices:
+        raise ValueError(f"No training samples exist for class {class_name}")
+    model = RelationalPixelField(len(classes), saved["sample_count"],
+                                 saved["field_size"], saved["steps"], saved["latent_size"])
     model.load_state_dict(saved["state_dict"])
     model.eval()
+    sample_id = choices[seed % len(choices)]
     with torch.no_grad():
-        label = torch.tensor([classes.index(label_name)])
-        pixels = model(label, image_size=saved["image_size"], noise_scale=0.015)[0]
-        pixels = (pixels.permute(1, 2, 0).clamp(0, 1).numpy() * 255).astype("uint8")
+        label = torch.tensor([classes.index(class_name)])
+        sample = torch.tensor([sample_id])
+        pixels = model(label, sample, image_size=saved["image_size"],
+                       noise_scale=0.012)[0]
+        pixels = (pixels.permute(1, 2, 0).clamp(0, 1) * 255).round().to(torch.uint8).tolist()
     output.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(pixels, "RGB").save(output, format="PNG")
-    return {"output": str(output), "class": label_name,
+    Image.new("RGB", (saved["image_size"], saved["image_size"])).putdata(
+        [tuple(pixel) for row in pixels for pixel in row])
+    image = Image.new("RGB", (saved["image_size"], saved["image_size"]))
+    image.putdata([tuple(pixel) for row in pixels for pixel in row])
+    image.save(output, format="PNG")
+    return {"output": str(output), "class": class_name, "sample_id": sample_id,
             "width": saved["image_size"], "height": saved["image_size"],
             "architecture": saved["architecture"]}
 
