@@ -10,7 +10,7 @@ export class ChatEngine {
     let session = this.#sessions.get(id);
     if (!session) { session = { id, messages: [], createdAt: new Date().toISOString() }; this.#sessions.set(id, session); }
     let response;
-    const math = text.match(/^(?:calculate|solve)\s+(.+)$/i) || text.match(/^(\d[\d\s().+\-*/]*\d|\d+)$/);
+    const math = text.match(/^(?:calculate|solve)\s+(.+)$/i);
     if (math) { try { response = "Result: " + this.reasoner.calculate(math[1]).value; } catch { response = "I could not safely evaluate that expression. Please check the numbers and operators."; } }
     else if (/^(hi|hello|hey|namaste)\b/i.test(text)) response = "Hello! I am BLACKBOX. I can currently search stored knowledge and solve basic arithmetic. My learning and reasoning capabilities are still being developed.";
     else { const result = this.reasoner.answer(text); response = result.ok ? result.answer : "I do not have enough verified knowledge stored to answer that yet. Add a sourced fact to the knowledge store and I can retrieve it."; }
