@@ -1,16 +1,17 @@
 {
   "name": "blackbox",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
-  "description": "BLACKBOX — an original, local-first knowledge and reasoning runtime",
+  "description": "BLACKBOX — a local-first knowledge, reasoning and project-authored image-learning runtime",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
     "check": "node --check src/server.js && node --test",
     "image:train": "python image-model/train.py",
-    "image:generate": "python image-model/generate.py"
+    "image:generate": "python image-model/generate.py",
+    "image:test": "python image-model/smoke_test.py"
   },
   "engines": { "node": ">=20" }
 }
