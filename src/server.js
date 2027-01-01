@@ -1,11 +1,13 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { KnowledgeStore } from "./core/knowledge-store.js";
 import { KnowledgePersistence } from "./core/persistence.js";
 import { ChatSessionPersistence } from "./core/chat-persistence.js";
 import { KnowledgeVerifier } from "./core/knowledge-verifier.js";
 import { LearningIngest } from "./core/learning-ingest.js";
 import { MediaEngine } from "./core/media-engine.js";
+import { ImageGenerator } from "./core/image-generator.js";
 import { Reasoner } from "./core/reasoner.js";
 import { ChatEngine } from "./core/chat-engine.js";
 
@@ -17,6 +19,7 @@ const chat = new ChatEngine(reasoner);
 const verifier = new KnowledgeVerifier(store);
 const learning = new LearningIngest(store, verifier);
 const media = new MediaEngine();
+const imageGenerator = new ImageGenerator();
 const staticFiles = { "/": ["./public/index.html", "text/html; charset=utf-8"], "/app.js": ["./public/app.js", "text/javascript; charset=utf-8"], "/style.css": ["./public/style.css", "text/css; charset=utf-8"] };
 const send = (res, status, data) => { res.writeHead(status, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(data)); };
 
@@ -24,7 +27,12 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   try {
     if (req.method === "GET" && staticFiles[url.pathname]) { const [path, type] = staticFiles[url.pathname]; const body = await readFile(path); res.writeHead(200, { "content-type": type }); return res.end(body); }
-    if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { status: "ok", name: "BLACKBOX", version: "0.4.0", stats: { knowledge: store.stats(), chat: chat.stats() } });
+    if (req.method === "GET" && /^\/generated\/[0-9a-f-]+\.png$/i.test(url.pathname)) {
+      const filename = url.pathname.slice("/generated/".length);
+      const body = await readFile(join(process.env.BLACKBOX_IMAGE_OUTPUT || "data/generated", filename));
+      res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" }); return res.end(body);
+    }
+    if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { status: "ok", name: "BLACKBOX", version: "0.5.0", stats: { knowledge: store.stats(), chat: chat.stats() } });
     if (req.method === "GET" && url.pathname === "/knowledge") return send(res, 200, { records: store.search(url.searchParams.get("q") || "") });
     if (req.method === "GET" && url.pathname.startsWith("/knowledge/")) { const record = store.get(url.pathname.split("/").at(-1)); return record ? send(res, 200, record) : send(res, 404, { error: "knowledge record not found" }); }
     if (req.method === "POST" && url.pathname === "/knowledge") { const record = store.add(await readJson(req)); await persistence.save(store); return send(res, 201, record); }
@@ -37,10 +45,14 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/reason/explain") { const body = await readJson(req); if (typeof body.query !== "string") return send(res, 400, { error: "query is required" }); return send(res, 200, reasoner.explain(body.query)); }
     if (req.method === "POST" && url.pathname === "/calculate") return send(res, 200, reasoner.calculate((await readJson(req)).expression));
     if (req.method === "GET" && url.pathname === "/media/capabilities") return send(res, 200, media.capabilities());
+    if (req.method === "POST" && url.pathname === "/media/generate") {
+      const result = await imageGenerator.generate((await readJson(req)).prompt);
+      return send(res, 201, result);
+    }
     if (req.method === "POST" && url.pathname === "/media/jobs") return send(res, 202, media.createJob(await readJson(req)));
     if (req.method === "GET" && url.pathname.startsWith("/media/jobs/")) { const job = media.get(url.pathname.split("/").at(-1)); return job ? send(res, 200, job) : send(res, 404, { error: "media job not found" }); }
     return send(res, 404, { error: "route not found" });
-  } catch (error) { return send(res, 400, { error: error.message }); }
+  } catch (error) { return send(res, error.code === "ENOENT" ? 404 : 400, { error: error.message }); }
 });
 
 async function readJson(req) {
