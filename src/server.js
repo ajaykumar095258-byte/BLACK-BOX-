@@ -32,7 +32,7 @@ const server = createServer(async (req, res) => {
       const body = await readFile(join(process.env.BLACKBOX_IMAGE_OUTPUT || "data/generated", filename));
       res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" }); return res.end(body);
     }
-    if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { status: "ok", name: "BLACKBOX", version: "0.5.0", stats: { knowledge: store.stats(), chat: chat.stats() } });
+    if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { status: "ok", name: "BLACKBOX", version: "0.6.0", stats: { knowledge: store.stats(), chat: chat.stats() } });
     if (req.method === "GET" && url.pathname === "/knowledge") return send(res, 200, { records: store.search(url.searchParams.get("q") || "") });
     if (req.method === "GET" && url.pathname.startsWith("/knowledge/")) { const record = store.get(url.pathname.split("/").at(-1)); return record ? send(res, 200, record) : send(res, 404, { error: "knowledge record not found" }); }
     if (req.method === "POST" && url.pathname === "/knowledge") { const record = store.add(await readJson(req)); await persistence.save(store); return send(res, 201, record); }
