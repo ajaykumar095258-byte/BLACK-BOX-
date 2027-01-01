@@ -39,7 +39,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/learn") { const result = learning.ingest((await readJson(req)).records); await persistence.save(store); return send(res, 201, result); }
     if (req.method === "GET" && url.pathname === "/verify") return send(res, 200, { records: verifier.inspectAll() });
     if (req.method === "GET" && url.pathname.startsWith("/verify/")) { const record = store.get(url.pathname.split("/").at(-1)); return record ? send(res, 200, verifier.inspect(record)) : send(res, 404, { error: "knowledge record not found" }); }
-    if (req.method === "POST" && url.pathname === "/chat") { const result = chat.reply(await readJson(req)); await chatPersistence.save(chat); return send(res, 200, result); }
+    if (req.method === "POST" && url.pathname === "/chat") { const result = chat.reply(await readJson(req)); await chatPersistence.save(chat); return send(res, 200, result); }\n    if (req.method === "GET" && url.pathname === "/chat") return send(res, 200, { sessions: chat.listSessions() });
     if (req.method === "GET" && url.pathname.startsWith("/chat/")) { const history = chat.history(decodeURIComponent(url.pathname.split("/").at(-1))); return history ? send(res, 200, history) : send(res, 404, { error: "chat session not found" }); }
     if (req.method === "PATCH" && url.pathname.split("/").length === 4 && url.pathname.split("/")[1] === "chat" && url.pathname.split("/")[3] !== "" && Number.isInteger(Number(url.pathname.split("/")[3]))) {
       const parts = url.pathname.split("/");
