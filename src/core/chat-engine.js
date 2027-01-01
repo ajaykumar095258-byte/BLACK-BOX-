@@ -3,32 +3,108 @@ import { randomUUID } from "node:crypto";
 export class ChatEngine {
   #sessions = new Map();
   constructor(reasoner) { this.reasoner = reasoner; }
+
+  #composeResponse(text, priorMessages = []) {
+    const previousUser = [...priorMessages].reverse().find(item => item.role === "user");
+    if (/^(hi|hello|hey|namaste)\b/i.test(text)) {
+      return "Hello! I am BLACKBOX. I can currently search stored knowledge and solve basic arithmetic. My learning and reasoning capabilities are still being developed.";
+    }
+    const math = text.match(/^(?:calculate|solve)\s+(.+)$/i);
+    if (math) {
+      try { return "Result: " + this.reasoner.calculate(math[1]).value; }
+      catch { return "I could not safely evaluate that expression. Please check the numbers and operators."; }
+    }
+    if (/^(what did i ask|what was my last question|repeat my last question)\??$/i.test(text)) {
+      return previousUser ? "Your previous question was: " + previousUser.content : "There is no earlier question in this session.";
+    }
+    if (/^(what did you say|repeat that|say that again)\??$/i.test(text)) {
+      const previousAssistant = [...priorMessages].reverse().find(item => item.role === "assistant");
+      return previousAssistant ? previousAssistant.content : "I have not answered anything earlier in this session.";
+    }
+    const result = this.reasoner.answer(text);
+    return result.ok
+      ? result.answer
+      : "I do not have enough verified knowledge stored to answer that yet. Add a sourced fact to the knowledge store and I can retrieve it.";
+  }
+
   reply({ sessionId, message } = {}) {
     if (typeof message !== "string" || !message.trim()) throw new TypeError("message is required");
     const text = message.trim().slice(0, 4000);
     const id = sessionId || randomUUID();
     let session = this.#sessions.get(id);
-    if (!session) { session = { id, messages: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; this.#sessions.set(id, session); }
-    const previousUser = [...session.messages].reverse().find(item => item.role === "user");
-    let response;
-    const math = text.match(/^(?:calculate|solve)\s+(.+)$/i);
-    if (math) { try { response = "Result: " + this.reasoner.calculate(math[1]).value; } catch { response = "I could not safely evaluate that expression. Please check the numbers and operators."; } }
-    else if (/^(hi|hello|hey|namaste)\b/i.test(text)) response = "Hello! I am BLACKBOX. I can currently search stored knowledge and solve basic arithmetic. My learning and reasoning capabilities are still being developed.";
-    else if (/^(what did i ask|what was my last question|repeat my last question)\??$/i.test(text)) response = previousUser ? "Your previous question was: " + previousUser.content : "There is no earlier question in this session.";
-    else if (/^(what did you say|repeat that|say that again)\??$/i.test(text)) {
-      const previousAssistant = [...session.messages].reverse().find(item => item.role === "assistant");
-      response = previousAssistant ? previousAssistant.content : "I have not answered anything earlier in this session.";
-    } else {
-      const result = this.reasoner.answer(text);
-      response = result.ok ? result.answer : "I do not have enough verified knowledge stored to answer that yet. Add a sourced fact to the knowledge store and I can retrieve it.";
+    if (!session) {
+      session = { id, messages: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      this.#sessions.set(id, session);
     }
+    const response = this.#composeResponse(text, session.messages);
     const now = new Date().toISOString();
     session.messages.push({ role: "user", content: text, createdAt: now }, { role: "assistant", content: response, createdAt: now });
     if (session.messages.length > 40) session.messages.splice(0, session.messages.length - 40);
     session.updatedAt = now;
     return { sessionId: id, message: response, history: session.messages.map(m => ({ ...m })) };
   }
-  history(sessionId) { const session = this.#sessions.get(String(sessionId)); return session ? { sessionId: session.id, history: session.messages.map(m => ({ ...m })) } : null; }
+
+  history(sessionId) {
+    const session = this.#sessions.get(String(sessionId));
+    return session ? { sessionId: session.id, history: session.messages.map(m => ({ ...m })) } : null;
+  }
+
+  editUserMessage(sessionId, index, content) {
+    const session = this.#sessions.get(String(sessionId));
+    if (!session) throw new Error("chat session not found");
+    if (!Number.isInteger(index) || index < 0 || index >= session.messages.length) throw new RangeError("message index is invalid");
+    if (typeof content !== "string" || !content.trim() || content.length > 4000) throw new TypeError("edited message must contain 1 to 4000 characters");
+    const message = session.messages[index];
+    if (message.role !== "user") throw new TypeError("only user messages can be edited");
+    message.content = content.trim();
+    message.editedAt = new Date().toISOString();
+    const response = this.#composeResponse(message.content, session.messages.slice(0, index));
+    const next = session.messages[index + 1];
+    const now = new Date().toISOString();
+    if (next?.role === "assistant") {
+      next.content = response;
+      next.createdAt = now;
+      next.regeneratedAt = now;
+    } else {
+      session.messages.splice(index + 1, 0, { role: "assistant", content: response, createdAt: now });
+    }
+    session.updatedAt = now;
+    return this.history(sessionId);
+  }
+
+  deleteMessage(sessionId, index) {
+    const session = this.#sessions.get(String(sessionId));
+    if (!session) throw new Error("chat session not found");
+    if (!Number.isInteger(index) || index < 0 || index >= session.messages.length) throw new RangeError("message index is invalid");
+    const removed = session.messages.splice(index, 1)[0];
+    if (removed.role === "user" && session.messages[index]?.role === "assistant") session.messages.splice(index, 1);
+    session.updatedAt = new Date().toISOString();
+    return this.history(sessionId);
+  }
+
+  deleteSession(sessionId) {
+    return this.#sessions.delete(String(sessionId));
+  }
+
+  regenerate(sessionId) {
+    const session = this.#sessions.get(String(sessionId));
+    if (!session) throw new Error("chat session not found");
+    const index = session.messages.map(m => m.role).lastIndexOf("user");
+    if (index < 0) throw new Error("there is no user message to regenerate");
+    const response = this.#composeResponse(session.messages[index].content, session.messages.slice(0, index));
+    const now = new Date().toISOString();
+    const next = session.messages[index + 1];
+    if (next?.role === "assistant") {
+      next.content = response;
+      next.createdAt = now;
+      next.regeneratedAt = now;
+    } else {
+      session.messages.splice(index + 1, 0, { role: "assistant", content: response, createdAt: now });
+    }
+    session.updatedAt = now;
+    return this.history(sessionId);
+  }
+
   snapshot() { return { version: 1, sessions: [...this.#sessions.values()].map(s => structuredClone(s)) }; }
   restore(snapshot) {
     if (!snapshot || snapshot.version !== 1 || !Array.isArray(snapshot.sessions)) throw new Error("invalid chat snapshot");
