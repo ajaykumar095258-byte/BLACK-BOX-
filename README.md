@@ -2,23 +2,22 @@
 
 An original, local-first knowledge and reasoning runtime. This repository is the source of truth for BLACKBOX development.
 
-## Implemented foundation (v0.4.0)
+## Implemented foundation (v0.5.0)
 
-- Numeric knowledge record IDs, duplicate detection, provenance and relationships
+- Numeric knowledge IDs, duplicate detection, provenance and relationships
 - Atomic JSON persistence for knowledge and chat sessions
-- Bounded conversation memory with restart recovery and basic context recall
-- Knowledge conflict detection and multi-source corroboration indicators
+- Bounded conversation memory and context recall
+- Knowledge conflict detection and source corroboration indicators
 - Validated batch knowledge ingestion with source tracking
-- Evidence-backed retrieval and explainable reasoning traces
-- Arithmetic parser with precedence and parentheses
-- Media job registry and capability reporting for image/video engine integration
-- Responsive browser chat interface
-- Automated Node.js tests and GitHub Actions CI
-- Zero third-party runtime dependencies
+- Evidence-backed retrieval, explainable reasoning and arithmetic
+- Original BLACKBOX TinyGen class-conditioned VAE image model
+- Local image-folder training pipeline, checkpoint saving and PNG inference
+- HTTP image-generation endpoint and generated PNG serving
+- Automated Node.js and Python end-to-end image-pipeline tests
 
 ## Requirements and run
 
-Node.js 20 or newer.
+Node.js 20+, Python 3.11+, PyTorch and Pillow.
 
 ```bash
 npm test
@@ -27,24 +26,61 @@ npm start
 
 Open http://127.0.0.1:3000. Set `HOST=0.0.0.0` only when a remote development environment requires port forwarding.
 
-Knowledge is stored in `data/knowledge.json`; chat sessions are stored in `data/chats.json`. Set `BLACKBOX_DATA` and `BLACKBOX_CHAT_DATA` to change these paths.
+## Train BLACKBOX image model
+
+Install image dependencies:
+
+```bash
+python -m pip install -r image-model/requirements.txt
+```
+
+Place your own licensed training images into class folders:
+
+```text
+data/images/
+  landscape/
+    image-001.jpg
+    image-002.png
+  anime/
+    image-001.png
+```
+
+Train:
+
+```bash
+npm run image:train -- --data data/images --epochs 20 --batch-size 8
+```
+
+The trained checkpoint is saved to `data/models/tinygen.pt`. CPU is supported; GPU is optional.
+
+## Generate an image
+
+```bash
+npm run image:generate -- --prompt "landscape at sunset" --output data/generated/result.png
+```
+
+Or use the local HTTP endpoint after training:
+
+```bash
+curl -X POST http://127.0.0.1:3000/media/generate \
+  -H "content-type: application/json" \
+  -d '{"prompt":"landscape at sunset"}'
+```
+
+The response contains an `imageUrl` such as `/generated/<id>.png`.
 
 ## API
 
 - `GET /health`
-- `GET /knowledge?q=Earth`
-- `GET /knowledge/:id`
-- `POST /knowledge` — add one sourced record
-- `POST /learn` — `{"records":[{"subject":"Earth","predicate":"is","object":"a planet","source":"reference"}]}`
-- `GET /verify` and `GET /verify/:id` — inspect conflicts and corroboration
-- `POST /chat` — `{"message":"Hello","sessionId":"optional-existing-session"}`
-- `GET /chat/:sessionId`
-- `POST /reason` and `POST /reason/explain` — evidence and reasoning trace
-- `POST /calculate` — `{"expression":"2 + 3 * 4"}`
+- `GET /knowledge?q=Earth`, `GET /knowledge/:id`
+- `POST /knowledge`, `POST /learn`
+- `GET /verify`, `GET /verify/:id`
+- `POST /chat`, `GET /chat/:sessionId`
+- `POST /reason`, `POST /reason/explain`, `POST /calculate`
 - `GET /media/capabilities`
-- `POST /media/jobs` — create an image or video job record
-- `GET /media/jobs/:id`
+- `POST /media/generate` — generate a PNG from a trained TinyGen checkpoint
+- `POST /media/jobs`, `GET /media/jobs/:id`
 
-## Important capability status
+## Honest capability status
 
-Chat, memory, knowledge validation and arithmetic reasoning are local software features. The current chat is still a rule-and-retrieval engine, not a trained general-purpose language model. The media engine currently tracks requests and reports capability status; it does **not** generate image or video files yet. Real media generation requires an actual trained model and inference pipeline to be implemented and verified. Knowledge records are not automatically true merely because they have multiple sources; source quality and conflicts still need review.
+TinyGen is original trainable neural code that starts from random weights and learns from a local image dataset. It is a very small class-conditioned VAE baseline, currently 32x32 RGB. Prompt matching selects a trained folder label; it does not yet understand arbitrary natural-language descriptions. It is **not photorealistic** and the test dataset only verifies training and PNG inference, not visual quality. More data, model capacity, resolution, conditioning and evaluation are needed. Video generation is not implemented. The chat engine remains a rule-and-retrieval runtime, not a trained general-purpose language model.
