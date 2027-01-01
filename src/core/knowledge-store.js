@@ -28,4 +28,13 @@ export class KnowledgeStore {
   }
   related(id) { id = String(id); return [...this.#edges.values()].filter(e => e.from === id || e.to === id).map(e => ({ ...e })); }
   stats() { return { records: this.#records.size, relationships: this.#edges.size, nextId: this.#nextId }; }
+  snapshot() { return { version: 1, records: this.search(), edges: [...this.#edges.values()] }; }
+  restore(snapshot) {
+    if (!snapshot || snapshot.version !== 1 || !Array.isArray(snapshot.records) || !Array.isArray(snapshot.edges)) throw new Error("invalid knowledge snapshot");
+    for (const item of snapshot.records) {
+      const sources = Array.isArray(item.sources) && item.sources.length ? item.sources : [item.source || "unknown"];
+      for (const source of sources) this.add({ subject: item.subject, predicate: item.predicate, object: item.object, source, confidence: item.confidence });
+    }
+    for (const edge of snapshot.edges) this.link(edge.from, edge.to, edge.relation);
+  }
 }
