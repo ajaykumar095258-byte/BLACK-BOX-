@@ -1,11 +1,15 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 
 const TYPES = new Set(["image", "video"]);
 export class MediaEngine {
   #jobs = new Map();
   capabilities() {
+    const trained = existsSync(process.env.BLACKBOX_IMAGE_MODEL || "data/models/tinygen.pt");
     return {
-      image: { available: false, stage: "foundation", output: "not yet supported", reason: "A trained image-generation model and inference runtime are not connected." },
+      image: { available: trained, stage: trained ? "experimental-trained-model" : "training-required",
+        output: trained ? "32x32 PNG" : "not yet supported",
+        reason: trained ? "TinyGen checkpoint found; output quality is experimental." : "Train image-model/TinyGen with a local labeled image dataset first." },
       video: { available: false, stage: "foundation", output: "not yet supported", reason: "A video-generation model and rendering pipeline are not connected." }
     };
   }
@@ -16,8 +20,7 @@ export class MediaEngine {
     }
     const capability = this.capabilities()[type];
     const job = { id: randomUUID(), type, prompt: prompt.trim(), status: "blocked",
-      createdAt: new Date().toISOString(), output: null,
-      message: capability.reason };
+      createdAt: new Date().toISOString(), output: null, message: capability.reason };
     this.#jobs.set(job.id, job);
     return { ...job };
   }
