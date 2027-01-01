@@ -5,12 +5,14 @@ const TYPES = new Set(["image", "video"]);
 export class MediaEngine {
   #jobs = new Map();
   capabilities() {
-    const trained = existsSync(process.env.BLACKBOX_IMAGE_MODEL || "data/models/tinygen.pt");
+    const trained = existsSync(process.env.BLACKBOX_IMAGE_MODEL || "data/models/blackbox-rpf.pt");
     return {
-      image: { available: trained, stage: trained ? "experimental-trained-model" : "training-required",
-        output: trained ? "32x32 PNG" : "not yet supported",
-        reason: trained ? "TinyGen checkpoint found; output quality is experimental." : "Train image-model/TinyGen with a local labeled image dataset first." },
-      video: { available: false, stage: "foundation", output: "not yet supported", reason: "A video-generation model and rendering pipeline are not connected." }
+      image: { available: trained, stage: trained ? "experimental-trained-field" : "training-required",
+        output: trained ? "32x32 PNG (or configured training resolution)" : "not yet supported",
+        architecture: "BLACKBOX-Relational-Pixel-Field-v1",
+        reason: trained ? "Project-authored relational field checkpoint found; visual quality is experimental." : "Train the BLACKBOX RPF using a local labeled image dataset first." },
+      video: { available: false, stage: "not-implemented", output: "not yet supported",
+        reason: "BLACKBOX video learning and frame synthesis are not implemented yet." }
     };
   }
   createJob({ type, prompt } = {}) {
