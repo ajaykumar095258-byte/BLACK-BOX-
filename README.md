@@ -1,21 +1,25 @@
 # BLACKBOX
 
-An original, local-first knowledge and reasoning runtime. This repository is the source of truth for BLACKBOX development.
+A local-first knowledge, reasoning and project-authored image-learning runtime.
 
-## Implemented foundation (v0.5.0)
+## Implemented foundation (v0.6.0)
 
-- Numeric knowledge IDs, duplicate detection, provenance and relationships
-- Atomic JSON persistence for knowledge and chat sessions
-- Bounded conversation memory and context recall
-- Knowledge conflict detection and source corroboration indicators
-- Validated batch knowledge ingestion with source tracking
-- Evidence-backed retrieval, explainable reasoning and arithmetic
-- Original BLACKBOX TinyGen class-conditioned VAE image model
-- Local image-folder training pipeline, checkpoint saving and PNG inference
+- Knowledge storage, provenance, duplicate detection and relationships
+- Atomic persistence for knowledge and chat sessions
+- Rule/retrieval chat, bounded conversation history and context recall
+- Conflict checks, evidence-backed retrieval and explainable arithmetic
+- **BLACKBOX Relational Pixel Field (RPF)**: a project-authored trainable spatial-field image generator
+- Local dataset ingestion, training, checkpoint saving and PNG inference
 - HTTP image-generation endpoint and generated PNG serving
-- Automated Node.js and Python end-to-end image-pipeline tests
+- Automated Node and Python CPU smoke tests
 
-## Requirements and run
+## No external AI model or API
+
+The image path does not download pretrained weights or call an external AI API. Its trainable field, local-relation refinement and RGB mapping are implemented in this repository. PyTorch supplies tensor operations and automatic differentiation; it is not supplying a pretrained model.
+
+RPF is a project-authored experimental design, not a claim of globally unprecedented research. Similarity to prior academic work has not been ruled out by a literature or patent review.
+
+## Requirements
 
 Node.js 20+, Python 3.11+, PyTorch and Pillow.
 
@@ -24,17 +28,11 @@ npm test
 npm start
 ```
 
-Open http://127.0.0.1:3000. Set `HOST=0.0.0.0` only when a remote development environment requires port forwarding.
+Open http://127.0.0.1:3000.
 
-## Train BLACKBOX image model
+## Train using your own licensed images
 
-Install image dependencies:
-
-```bash
-python -m pip install -r image-model/requirements.txt
-```
-
-Place your own licensed training images into class folders:
+Put images in class-named folders:
 
 ```text
 data/images/
@@ -45,42 +43,42 @@ data/images/
     image-001.png
 ```
 
+Install the local training dependencies:
+
+```bash
+python -m pip install -r image-model/requirements.txt
+```
+
 Train:
 
 ```bash
-npm run image:train -- --data data/images --epochs 20 --batch-size 8
+npm run image:train -- --data data/images --epochs 30 --batch-size 8 --image-size 32
 ```
 
-The trained checkpoint is saved to `data/models/tinygen.pt`. CPU is supported; GPU is optional.
+Checkpoint: `data/models/blackbox-rpf.pt`.
 
-## Generate an image
+## Generate
 
 ```bash
 npm run image:generate -- --prompt "landscape at sunset" --output data/generated/result.png
 ```
 
-Or use the local HTTP endpoint after training:
+Or call the local server after training:
 
 ```bash
-curl -X POST http://127.0.0.1:3000/media/generate \
-  -H "content-type: application/json" \
-  -d '{"prompt":"landscape at sunset"}'
+curl -X POST http://127.0.0.1:3000/media/generate -H "content-type: application/json" -d '{"prompt":"landscape at sunset"}'
 ```
 
-The response contains an `imageUrl` such as `/generated/<id>.png`.
+The response includes an `imageUrl` under `/generated/`.
 
-## API
+## Test
 
-- `GET /health`
-- `GET /knowledge?q=Earth`, `GET /knowledge/:id`
-- `POST /knowledge`, `POST /learn`
-- `GET /verify`, `GET /verify/:id`
-- `POST /chat`, `GET /chat/:sessionId`
-- `POST /reason`, `POST /reason/explain`, `POST /calculate`
-- `GET /media/capabilities`
-- `POST /media/generate` — generate a PNG from a trained TinyGen checkpoint
-- `POST /media/jobs`, `GET /media/jobs/:id`
+```bash
+npm test
+npm run check
+npm run image:test
+```
 
-## Honest capability status
+## Honest status
 
-TinyGen is original trainable neural code that starts from random weights and learns from a local image dataset. It is a very small class-conditioned VAE baseline, currently 32x32 RGB. Prompt matching selects a trained folder label; it does not yet understand arbitrary natural-language descriptions. It is **not photorealistic** and the test dataset only verifies training and PNG inference, not visual quality. More data, model capacity, resolution, conditioning and evaluation are needed. Video generation is not implemented. The chat engine remains a rule-and-retrieval runtime, not a trained general-purpose language model.
+RPF currently learns a small class-conditioned spatial field and generates 32x32 RGB images by default. Prompt handling only selects a class folder; it does not understand arbitrary descriptions. The small model and simple training objective are not capable of photorealistic results. The automated smoke test verifies that training runs and a valid PNG is written; it does not prove image quality. Higher resolution, diverse data, robust text conditioning, quality evaluation and performance work remain necessary. Video generation is not implemented. The chat runtime is not a trained general-purpose language model.
