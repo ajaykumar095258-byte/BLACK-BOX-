@@ -79,6 +79,6 @@ npm run check
 npm run image:test
 ```
 
-## Honest status
+## Chat session controls\n\nThe local chat runtime supports persistent sessions plus message copy, edit-and-regenerate, delete, latest-answer regeneration and new-session deletion. HTTP routes: `PATCH /chat/:sessionId/:index`, `DELETE /chat/:sessionId/:index`, `POST /chat/:sessionId/regenerate`, and `DELETE /chat/:sessionId`.\n\n## Real-photo training workflow\n\nGitHub Actions workflow `BLACKBOX Real Photo Training` downloads the official COCO 2017 validation archive, applies the image-level license filter, trains RPF v2 from random initialization and uploads a checkpoint, manifest and sample as a short-lived artifact. This is a first pipeline-validation run, not evidence of photorealistic quality.\n\n## Honest status
 
 RPF currently learns a small class-conditioned spatial field and generates 32x32 RGB images by default. Prompt handling currently selects a trained class folder and a learned sample-memory code; it does not understand arbitrary descriptions or open-ended text instructions. The small model and simple training objective are not capable of photorealistic results. The automated smoke test verifies that training runs and a valid PNG is written; it does not prove image quality. Higher resolution, diverse data, robust text conditioning, quality evaluation and performance work remain necessary. Video generation is not implemented. The chat runtime is not a trained general-purpose language model.
