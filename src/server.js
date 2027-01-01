@@ -40,7 +40,31 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/verify") return send(res, 200, { records: verifier.inspectAll() });
     if (req.method === "GET" && url.pathname.startsWith("/verify/")) { const record = store.get(url.pathname.split("/").at(-1)); return record ? send(res, 200, verifier.inspect(record)) : send(res, 404, { error: "knowledge record not found" }); }
     if (req.method === "POST" && url.pathname === "/chat") { const result = chat.reply(await readJson(req)); await chatPersistence.save(chat); return send(res, 200, result); }
-    if (req.method === "GET" && url.pathname.startsWith("/chat/")) { const history = chat.history(url.pathname.split("/").at(-1)); return history ? send(res, 200, history) : send(res, 404, { error: "chat session not found" }); }
+    if (req.method === "GET" && url.pathname.startsWith("/chat/")) { const history = chat.history(decodeURIComponent(url.pathname.split("/").at(-1))); return history ? send(res, 200, history) : send(res, 404, { error: "chat session not found" }); }
+    if (req.method === "PATCH" && /^\\/chat\\/[^/]+\\/\\d+$/.test(url.pathname)) {
+      const parts = url.pathname.split("/");
+      const result = chat.editUserMessage(decodeURIComponent(parts[2]), Number(parts[3]), (await readJson(req)).content);
+      await chatPersistence.save(chat);
+      return send(res, 200, result);
+    }
+    if (req.method === "DELETE" && /^\\/chat\\/[^/]+\\/\\d+$/.test(url.pathname)) {
+      const parts = url.pathname.split("/");
+      const result = chat.deleteMessage(decodeURIComponent(parts[2]), Number(parts[3]));
+      await chatPersistence.save(chat);
+      return send(res, 200, result);
+    }
+    if (req.method === "POST" && /^\\/chat\\/[^/]+\\/regenerate$/.test(url.pathname)) {
+      const sessionId = decodeURIComponent(url.pathname.split("/")[2]);
+      const result = chat.regenerate(sessionId);
+      await chatPersistence.save(chat);
+      return send(res, 200, result);
+    }
+    if (req.method === "DELETE" && /^\\/chat\\/[^/]+$/.test(url.pathname)) {
+      const sessionId = decodeURIComponent(url.pathname.split("/")[2]);
+      const deleted = chat.deleteSession(sessionId);
+      await chatPersistence.save(chat);
+      return deleted ? send(res, 200, { deleted: true, sessionId }) : send(res, 404, { error: "chat session not found" });
+    }
     if (req.method === "POST" && url.pathname === "/reason") { const body = await readJson(req); if (typeof body.query !== "string") return send(res, 400, { error: "query is required" }); return send(res, 200, reasoner.answer(body.query)); }
     if (req.method === "POST" && url.pathname === "/reason/explain") { const body = await readJson(req); if (typeof body.query !== "string") return send(res, 400, { error: "query is required" }); return send(res, 200, reasoner.explain(body.query)); }
     if (req.method === "POST" && url.pathname === "/calculate") return send(res, 200, reasoner.calculate((await readJson(req)).expression));
