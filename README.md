@@ -8,7 +8,7 @@ A local-first knowledge, reasoning and project-authored image-learning runtime.
 - Atomic persistence for knowledge and chat sessions
 - Rule/retrieval chat, bounded conversation history and context recall
 - Conflict checks, evidence-backed retrieval and explainable arithmetic
-- **BLACKBOX Relational Pixel Field (RPF)**: a project-authored trainable spatial-field image generator
+- **BLACKBOX Relational Pixel Field (RPF) v2**: a project-authored trainable spatial-field image generator
 - Local dataset ingestion, training, checkpoint saving and PNG inference
 - HTTP image-generation endpoint and generated PNG serving
 - Automated Node and Python CPU smoke tests
@@ -81,4 +81,4 @@ npm run image:test
 
 ## Honest status
 
-RPF currently learns a small class-conditioned spatial field and generates 32x32 RGB images by default. Prompt handling only selects a class folder; it does not understand arbitrary descriptions. The small model and simple training objective are not capable of photorealistic results. The automated smoke test verifies that training runs and a valid PNG is written; it does not prove image quality. Higher resolution, diverse data, robust text conditioning, quality evaluation and performance work remain necessary. Video generation is not implemented. The chat runtime is not a trained general-purpose language model.
+RPF currently learns a small class-conditioned spatial field and generates 32x32 RGB images by default. Prompt handling currently selects a trained class folder and a learned sample-memory code; it does not understand arbitrary descriptions or open-ended text instructions. The small model and simple training objective are not capable of photorealistic results. The automated smoke test verifies that training runs and a valid PNG is written; it does not prove image quality. Higher resolution, diverse data, robust text conditioning, quality evaluation and performance work remain necessary. Video generation is not implemented. The chat runtime is not a trained general-purpose language model.
