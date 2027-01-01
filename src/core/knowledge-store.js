@@ -1,0 +1,69 @@
+import { createHash } from "node:crypto";
+
+const normalize = (value) => String(value ?? "").trim().replace(/\\s+/g, " ");
+const digest = (value) => createHash("sha256").update(value).digest("hex");
+
+export class KnowledgeStore {
+  #records = new Map();
+  #fingerprints = new Map();
+  #edges = new Map();
+  #nextId = 1;
+
+  add({ subject, predicate, object, source = "user", confidence = 1 } = {}) {
+    subject = normalize(subject);
+    predicate = normalize(predicate);
+    object = normalize(object);
+    source = normalize(source) || "unknown";
+    if (!subject || !predicate || !object) {
+      throw new TypeError("subject, predicate and object are required");
+    }
+    if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
+      throw new RangeError("confidence must be between 0 and 1");
+    }
+
+    const fingerprint = digest([subject, predicate, object].map(x => x.toLocaleLowerCase()).join("\\0"));
+    const existing = this.#fingerprints.get(fingerprint);
+    if (existing) {
+      const record = this.#records.get(existing);
+      if (!record.sources.includes(source)) record.sources.push(source);
+      record.confidence = Math.max(record.confidence, confidence);
+      return { ...record, duplicate: true };
+    }
+
+    const id = String(this.#nextId++).padStart(12, "0");
+    const record = { id, subject, predicate, object, source, sources: [source], confidence, createdAt: new Date().toISOString() };
+    this.#records.set(id, record);
+    this.#fingerprints.set(fingerprint, id);
+    return { ...record, duplicate: false };
+  }
+
+  get(id) {
+    const record = this.#records.get(String(id));
+    return record ? structuredClone(record) : null;
+  }
+
+  search(query = "") {
+    const q = normalize(query).toLocaleLowerCase();
+    return [...this.#records.values()]
+      .filter(r => !q || [r.subject, r.predicate, r.object].some(v => v.toLocaleLowerCase().includes(q)))
+      .map(r => structuredClone(r));
+  }
+
+  link(from, to, relation = "related") {
+    from = String(from); to = String(to); relation = normalize(relation);
+    if (!this.#records.has(from) || !this.#records.has(to)) throw new Error("both knowledge IDs must exist");
+    if (!relation) throw new TypeError("relation is required");
+    const key = from + ":" + to + ":" + relation;
+    this.#edges.set(key, { from, to, relation });
+    return { ...this.#edges.get(key) };
+  }
+
+  related(id) {
+    id = String(id);
+    return [...this.#edges.values()].filter(e => e.from === id || e.to === id).map(e => ({ ...e }));
+  }
+
+  stats() {
+    return { records: this.#records.size, relationships: this.#edges.size, nextId: this.#nextId };
+  }
+}
