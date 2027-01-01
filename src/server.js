@@ -1,8 +1,10 @@
 import { createServer } from "node:http";
 import { KnowledgeStore } from "./core/knowledge-store.js";
+import { KnowledgePersistence } from "./core/persistence.js";
 import { Reasoner } from "./core/reasoner.js";
 
 const store = new KnowledgeStore();
+const persistence = new KnowledgePersistence(process.env.BLACKBOX_DATA || "./data/knowledge.json");
 const reasoner = new Reasoner(store);
 const send = (res, status, data) => {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" });
@@ -16,7 +18,7 @@ const server = createServer(async (req, res) => {
   }
   const url = new URL(req.url, "http://localhost");
   try {
-    if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { status: "ok", name: "BLACKBOX", version: "0.1.0", stats: store.stats() });
+    if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { status: "ok", name: "BLACKBOX", version: "0.2.0", stats: store.stats() });
     if (req.method === "GET" && url.pathname === "/knowledge") return send(res, 200, { records: store.search(url.searchParams.get("q") ?? "") });
     if (req.method === "GET" && url.pathname.startsWith("/knowledge/")) {
       const record = store.get(url.pathname.split("/").at(-1));
@@ -24,7 +26,9 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === "POST" && url.pathname === "/knowledge") {
       const body = await readJson(req);
-      return send(res, 201, store.add(body));
+      const record = store.add(body);
+      await persistence.save(store);
+      return send(res, 201, record);
     }
     if (req.method === "POST" && url.pathname === "/reason") {
       const body = await readJson(req);
@@ -51,4 +55,5 @@ async function readJson(req) {
 }
 
 const port = Number(process.env.PORT || 3000);
-server.listen(port, "0.0.0.0", () => console.log(`BLACKBOX runtime listening on :${port}`));
+await persistence.load(store);
+server.listen(port, "0.0.0.0", () => console.log("BLACKBOX runtime listening on :" + port));
