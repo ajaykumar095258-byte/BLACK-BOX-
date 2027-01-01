@@ -1,42 +1,42 @@
-"""Prepare a licensed real-photo subset from the official COCO public GCS bucket.
+"""Acquire a real-photo training subset from the official COCO 2017 files.
 
-No pretrained model or AI API is used. The COCO download page documents the
-public bucket and its val2017 prefix. Per-image licenses are filtered before
-image bytes are downloaded.
+No pretrained model or AI API is used. Image licenses are checked against the
+per-image metadata before any image is extracted into the training folder.
 """
 import argparse
 import json
 import re
 import shutil
+import subprocess
 import time
-import urllib.error
-import urllib.request
 import zipfile
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-BUCKET_URL = "https://storage.googleapis.com/images.cocodataset.org"
-ANNOTATIONS_URL = f"{BUCKET_URL}/annotations/annotations_trainval2017.zip"
+IMAGES_URL = "http://images.cocodataset.org/zips/val2017.zip"
+ANNOTATIONS_URL = "http://images.cocodataset.org/annotations/annotations_trainval2017.zip"
 
 
-def download(url: str, destination: Path, *, expect_zip: bool = False):
+def download(url: str, destination: Path):
     destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination.exists() and destination.stat().st_size > 0:
-        if not expect_zip or zipfile.is_zipfile(destination):
-            return
+    if destination.exists() and zipfile.is_zipfile(destination):
+        return
     temporary = destination.with_suffix(destination.suffix + ".part")
-    request = urllib.request.Request(url, headers={"User-Agent": "BLACKBOX-dataset-preparer/1.1"})
     last_error = None
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(request, timeout=90) as response, temporary.open("wb") as output:
-                shutil.copyfileobj(response, output)
-            if expect_zip and not zipfile.is_zipfile(temporary):
+            # curl follows the dataset host's published redirects while retaining
+            # normal TLS certificate verification (no --insecure / -k).
+            subprocess.run([
+                "curl", "--fail", "--location", "--show-error",
+                "--retry", "2", "--retry-all-errors", "--connect-timeout", "30",
+                "--max-time", "3600", "--output", str(temporary), url,
+            ], check=True)
+            if not zipfile.is_zipfile(temporary):
                 raise ValueError(f"Downloaded file is not a valid ZIP: {url}")
             temporary.replace(destination)
             return
-        except (OSError, urllib.error.URLError, ValueError) as error:
+        except (OSError, subprocess.CalledProcessError, ValueError) as error:
             last_error = error
             temporary.unlink(missing_ok=True)
             if attempt < 2:
@@ -51,10 +51,12 @@ def allowed_license(name: str, url: str) -> bool:
     return any(term in text for term in ("cc0", "public domain", "attribution 2.0", "attribution 4.0", "by-sa"))
 
 
-def prepare(root: Path, output: Path, limit: int = 0, workers: int = 12):
+def prepare(root: Path, output: Path, limit: int = 0):
     cache = root / "downloads"
+    image_zip = cache / "val2017.zip"
     annotation_zip = cache / "annotations_trainval2017.zip"
-    download(ANNOTATIONS_URL, annotation_zip, expect_zip=True)
+    download(ANNOTATIONS_URL, annotation_zip)
+    download(IMAGES_URL, image_zip)
 
     with zipfile.ZipFile(annotation_zip) as archive:
         member = "annotations/instances_val2017.json"
@@ -88,7 +90,6 @@ def prepare(root: Path, output: Path, limit: int = 0, workers: int = 12):
     if not candidates:
         raise ValueError("No images passed the explicit CC0/CC-BY/CC-BY-SA license filter")
 
-    output.mkdir(parents=True, exist_ok=True)
     manifest = {
         "dataset": "MS COCO 2017 validation images",
         "source": "https://cocodataset.org/",
@@ -97,46 +98,40 @@ def prepare(root: Path, output: Path, limit: int = 0, workers: int = 12):
         "image_count": 0,
         "images": [],
     }
+    output.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(image_zip) as archive:
+        available = set(archive.namelist())
+        for index, (image, license_info, category) in enumerate(candidates, start=1):
+            member = "val2017/" + image["file_name"]
+            if member not in available:
+                continue
+            safe_category = re.sub(r"[^a-z0-9_-]+", "_", category.casefold())
+            destination = output / safe_category / image["file_name"]
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if not destination.exists():
+                with archive.open(member) as source, destination.open("wb") as target:
+                    shutil.copyfileobj(source, target)
+            manifest["images"].append({
+                "file": str(destination.relative_to(output)),
+                "coco_image_id": image["id"],
+                "width": image["width"],
+                "height": image["height"],
+                "license": license_info.get("name", "unknown"),
+                "license_url": license_info.get("url", ""),
+                "source_url": f"https://cocodataset.org/#explore?id={image['id']}",
+            })
+            if index % 500 == 0:
+                print(f"Prepared {index}/{len(candidates)} eligible photos")
 
-    def fetch_one(item):
-        image, license_info, category = item
-        safe_category = re.sub(r"[^a-z0-9_-]+", "_", category.casefold())
-        destination = output / safe_category / image["file_name"]
-        url = f"{BUCKET_URL}/val2017/{image['file_name']}"
-        download(url, destination)
-        return {
-            "file": str(destination.relative_to(output)),
-            "coco_image_id": image["id"],
-            "width": image["width"],
-            "height": image["height"],
-            "license": license_info.get("name", "unknown"),
-            "license_url": license_info.get("url", ""),
-            "source_url": f"https://cocodataset.org/#explore?id={image['id']}",
-        }
-
-    failures = []
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futures = {pool.submit(fetch_one, item): item[0]["file_name"] for item in candidates}
-        for index, future in enumerate(as_completed(futures), start=1):
-            try:
-                manifest["images"].append(future.result())
-            except Exception as error:
-                failures.append({"file": futures[future], "error": str(error)})
-            if index % 100 == 0:
-                print(f"Processed {index}/{len(candidates)} eligible photos")
-
-    manifest["images"].sort(key=lambda item: item["file"])
     manifest["image_count"] = len(manifest["images"])
-    manifest["download_failures"] = failures
     (output / "dataset-manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
     if not manifest["images"]:
-        raise RuntimeError("No eligible photos could be downloaded")
+        raise RuntimeError("No eligible photos were extracted")
     return {
         "images": manifest["image_count"],
         "classes": len({Path(item["file"]).parent.name for item in manifest["images"]}),
-        "failures": len(failures),
         "manifest": str(output / "dataset-manifest.json"),
         "dataset": manifest["dataset"],
     }
@@ -147,9 +142,8 @@ def main():
     parser.add_argument("--root", default="data/coco-cache")
     parser.add_argument("--output", default="data/images")
     parser.add_argument("--limit", type=int, default=0, help="Maximum eligible photos; 0 means all.")
-    parser.add_argument("--workers", type=int, default=12)
     args = parser.parse_args()
-    print(json.dumps(prepare(Path(args.root), Path(args.output), args.limit, args.workers), indent=2))
+    print(json.dumps(prepare(Path(args.root), Path(args.output), args.limit), indent=2))
 
 
 if __name__ == "__main__":
