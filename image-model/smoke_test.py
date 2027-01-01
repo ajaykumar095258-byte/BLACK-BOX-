@@ -1,4 +1,4 @@
-"""End-to-end CPU smoke test: make a tiny dataset, train, and generate a PNG."""
+"""CPU end-to-end test: train the BLACKBOX RPF and verify a generated PNG."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,15 +17,14 @@ class ImagePipelineTest(unittest.TestCase):
             dataset.mkdir(parents=True)
             for index in range(4):
                 image = Image.new("RGB", (32, 32))
-                image.putdata([
-                    (x * 7, y * 7, (x + y + index) * 3)
-                    for y in range(32) for x in range(32)
-                ])
+                image.putdata([(x * 7, y * 7, (x + y + index) * 3)
+                               for y in range(32) for x in range(32)])
                 image.save(dataset / f"sample-{index}.png")
-            checkpoint = root / "tinygen.pt"
-            result = train(root / "images", checkpoint, epochs=1, batch_size=2)
+            checkpoint = root / "blackbox-rpf.pt"
+            result = train(root / "images", checkpoint, epochs=2, batch_size=2)
             self.assertTrue(checkpoint.is_file())
             self.assertEqual(result["samples"], 4)
+            self.assertEqual(result["architecture"], "BLACKBOX-Relational-Pixel-Field-v1")
             output = root / "generated.png"
             generated = generate(checkpoint, "a landscape scene", output)
             self.assertTrue(output.is_file())
