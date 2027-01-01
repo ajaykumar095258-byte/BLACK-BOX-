@@ -49,6 +49,18 @@ export class ChatEngine {
     return session ? { sessionId: session.id, history: session.messages.map(m => ({ ...m })) } : null;
   }
 
+  listSessions() {
+    return [...this.#sessions.values()]
+      .map(session => ({
+        sessionId: session.id,
+        createdAt: session.createdAt,
+        updatedAt: session.updatedAt,
+        messageCount: session.messages.length,
+        preview: session.messages.at(-1)?.content.slice(0, 100) || "Empty conversation"
+      }))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
   editUserMessage(sessionId, index, content) {
     const session = this.#sessions.get(String(sessionId));
     if (!session) throw new Error("chat session not found");
