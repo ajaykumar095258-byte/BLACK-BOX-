@@ -7,12 +7,22 @@ export class MediaEngine {
   capabilities() {
     const trained = existsSync(process.env.BLACKBOX_IMAGE_MODEL || "data/models/blackbox-rpf.pt");
     return {
-      image: { available: trained, stage: trained ? "experimental-trained-field" : "training-required",
-        output: trained ? "32x32 PNG (or configured training resolution)" : "not yet supported",
-        architecture: "BLACKBOX-Relational-Pixel-Field-v1",
-        reason: trained ? "Project-authored relational field checkpoint found; visual quality is experimental." : "Train the BLACKBOX RPF using a local labeled image dataset first." },
-      video: { available: false, stage: "not-implemented", output: "not yet supported",
-        reason: "BLACKBOX video learning and frame synthesis are not implemented yet." }
+      image: {
+        available: trained,
+        stage: trained ? "experimental-trained-field" : "training-required",
+        output: trained ? "trained image resolution PNG" : "not yet supported",
+        architecture: "BLACKBOX-Relational-Pixel-Field-v2",
+        conditioning: "trained class and sample-memory selection",
+        reason: trained
+          ? "Project-authored RPF v2 checkpoint found; image quality and generalization remain experimental."
+          : "Train BLACKBOX RPF v2 using a local labeled image dataset first."
+      },
+      video: {
+        available: false,
+        stage: "not-implemented",
+        output: "not yet supported",
+        reason: "BLACKBOX video learning, temporal consistency and frame synthesis are not implemented."
+      }
     };
   }
   createJob({ type, prompt } = {}) {
@@ -21,8 +31,10 @@ export class MediaEngine {
       throw new TypeError("prompt must contain 1 to 4000 characters");
     }
     const capability = this.capabilities()[type];
-    const job = { id: randomUUID(), type, prompt: prompt.trim(), status: "blocked",
-      createdAt: new Date().toISOString(), output: null, message: capability.reason };
+    const job = {
+      id: randomUUID(), type, prompt: prompt.trim(), status: "blocked",
+      createdAt: new Date().toISOString(), output: null, message: capability.reason
+    };
     this.#jobs.set(job.id, job);
     return { ...job };
   }
