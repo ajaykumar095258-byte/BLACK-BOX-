@@ -23,3 +23,13 @@ test("chat can delete a message pair and delete a session", () => {
   assert.equal(chat.deleteSession(first.sessionId), true);
   assert.equal(chat.history(first.sessionId), null);
 });
+
+test("chat lists saved sessions with a useful preview", () => {
+  const chat = new ChatEngine(new Reasoner(new KnowledgeStore()));
+  const first = chat.reply({ message: "hello saved chat" });
+  const sessions = chat.listSessions();
+  assert.equal(sessions.length, 1);
+  assert.equal(sessions[0].sessionId, first.sessionId);
+  assert.equal(sessions[0].messageCount, 2);
+  assert.match(sessions[0].preview, /Hello!/);
+});
