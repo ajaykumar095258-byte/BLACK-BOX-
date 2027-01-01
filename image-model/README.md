@@ -1,13 +1,10 @@
-# BLACKBOX TinyGen image model
+# BLACKBOX Relational Pixel Field (RPF)
 
-TinyGen is BLACKBOX-owned starter neural-generation code: a class-conditioned
-variational autoencoder (VAE) implemented for this repository. It starts from
-random weights and trains only on images placed in the local dataset. It does
-not call a hosted image API or load pretrained weights.
+RPF is the project-authored experimental image-generation mechanism in this repository. It is not a VAE, GAN, diffusion model, or imported pretrained model. It learns a class-specific spatial seed field, refines that field through learned local relations, then maps the result to RGB pixels.
 
-## Dataset
+## Data
 
-Put your own licensed images into class folders:
+Place your own licensed images in class-named folders:
 
 ```text
 data/images/
@@ -18,22 +15,16 @@ data/images/
     001.png
 ```
 
-Folder names are the current prompt labels. Use a meaningful collection of
-images per class; four tiny test images only verify the pipeline, not image
-quality. Keep private or unlicensed images out of the dataset.
+The current prompt parser selects a class by matching its folder name. It is not open-ended language understanding.
 
 ## Train
 
-Install the dependencies and train locally:
-
 ```bash
 python -m pip install -r image-model/requirements.txt
-python image-model/train.py --data data/images --epochs 20 --batch-size 8
+python image-model/train.py --data data/images --epochs 30 --batch-size 8 --image-size 32
 ```
 
-The checkpoint is written to `data/models/tinygen.pt`. CPU training is
-supported; a GPU is optional. More diverse, well-curated training images and
-more training time are needed for useful results.
+Checkpoint: `data/models/blackbox-rpf.pt`. CPU is supported.
 
 ## Generate
 
@@ -41,9 +32,10 @@ more training time are needed for useful results.
 python image-model/generate.py --prompt "landscape at sunset" --output data/generated/result.png
 ```
 
-The prompt must contain a trained folder label. The current starter model
-generates 32x32 RGB images by default and is an experimental baseline, not a
-photorealistic or general text-to-image system. It is a real trainable neural
-model and emits a real PNG, but visual quality and language understanding are
-limited. Future work must improve architecture, dataset scale, resolution,
-conditioning and evaluation.
+## Verification
+
+```bash
+python image-model/smoke_test.py
+```
+
+The smoke test creates a tiny temporary dataset, trains from random initialization, and verifies a valid PNG. It does not evaluate aesthetic quality. RPF is authored for BLACKBOX, but no claim is made that every idea is globally unprecedented; that requires independent literature and patent review. The current small spatial field is experimental and does not produce photorealistic images.
