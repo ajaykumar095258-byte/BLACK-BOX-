@@ -2,20 +2,21 @@
 
 An original, local-first knowledge and reasoning runtime. This repository is the source of truth for BLACKBOX development.
 
-## Current foundation
+## Implemented foundation (v0.2.0)
 
 - Numeric knowledge record IDs
-- Duplicate detection and source provenance
+- Duplicate detection and multi-source provenance
 - Knowledge relationship storage
-- Evidence-backed lookup (unknown facts are not fabricated)
+- Evidence-backed lookup; unknown facts are not fabricated
 - Arithmetic parser with precedence and parentheses
+- Atomic JSON persistence and restart recovery
 - Lightweight HTTP API
-- Automated Node.js tests and GitHub Actions CI
+- Automated tests and GitHub Actions CI
+- Zero third-party runtime dependencies
 
 ## Requirements
 
 - Node.js 20 or newer
-- No third-party runtime dependencies
 
 ## Run
 
@@ -24,7 +25,7 @@ npm test
 npm start
 ```
 
-The API listens on port 3000 by default.
+The API listens on port 3000 by default. Persistent knowledge is stored in `data/knowledge.json`. Set `BLACKBOX_DATA` to change the data file path.
 
 ## API
 
