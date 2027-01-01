@@ -2,7 +2,8 @@ const messages = document.querySelector("#messages");
 const form = document.querySelector("#chat-form");
 const input = document.querySelector("#message");
 const status = document.querySelector("#status");
-const clearButton = document.querySelector("#clear-chat");\nconst sessionsSelect = document.querySelector("#chat-sessions");
+const clearButton = document.querySelector("#clear-chat");
+const sessionsSelect = document.querySelector("#chat-sessions");
 let sessionId = null;
 
 function actionButton(label, title, handler) {
