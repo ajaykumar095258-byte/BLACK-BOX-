@@ -97,6 +97,6 @@ test("media engine exposes honest capability state and tracks blocked jobs", () 
   assert.equal(media.capabilities().image.available, false);
   const job = media.createJob({ type: "image", prompt: "A mountain landscape" });
   assert.equal(job.status, "blocked");
-  assert.equal(media.get(job.id).message.includes("model"), true);
+  assert.match(media.get(job.id).message, /Train BLACKBOX RPF v2/);
   assert.throws(() => media.createJob({ type: "audio", prompt: "test" }), /image or video/);
 });
