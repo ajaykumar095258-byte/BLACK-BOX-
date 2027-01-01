@@ -17,8 +17,10 @@ jobs:
           python-version: "3.11"
       - run: npm test
       - run: npm run check
+      - name: Install CPU-only PyTorch
+        run: python -m pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
       - name: Install BLACKBOX image-learning dependencies
-        run: python -m pip install --no-cache-dir -r image-model/requirements.txt
+        run: python -m pip install --no-cache-dir Pillow numpy
       - name: Verify dataset license filtering
         run: python image-model/test_prepare_coco.py
       - name: Train BLACKBOX RPF and verify a real PNG output
