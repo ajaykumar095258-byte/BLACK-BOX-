@@ -6,7 +6,7 @@ import path from "node:path";
 
 const run = promisify(execFile);
 export class ImageGenerator {
-  constructor({ checkpoint = process.env.BLACKBOX_IMAGE_MODEL || "data/models/tinygen.pt",
+  constructor({ checkpoint = process.env.BLACKBOX_IMAGE_MODEL || "data/models/blackbox-rpf.pt",
     outputDir = process.env.BLACKBOX_IMAGE_OUTPUT || "data/generated" } = {}) {
     this.checkpoint = checkpoint;
     this.outputDir = outputDir;
