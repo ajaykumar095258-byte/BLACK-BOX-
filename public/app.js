@@ -18,3 +18,35 @@ form.addEventListener("submit", async event => {
   } catch (error) { addMessage("assistant", "Error: " + error.message); status.textContent = "Connection issue"; }
   finally { input.disabled = false; input.focus(); }
 });
+
+const imageForm = document.querySelector("#image-form");
+const imagePrompt = document.querySelector("#image-prompt");
+const imageStatus = document.querySelector("#image-status");
+const imageResult = document.querySelector("#image-result");
+imageForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const prompt = imagePrompt.value.trim();
+  if (!prompt) return;
+  const button = imageForm.querySelector("button");
+  button.disabled = true;
+  imageStatus.textContent = "Training checkpoint required. BLACKBOX is checking local generation…";
+  imageResult.replaceChildren();
+  try {
+    const response = await fetch("/media/generate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ prompt })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Image generation failed");
+    const image = document.createElement("img");
+    image.src = data.imageUrl;
+    image.alt = "BLACKBOX generated image for " + prompt;
+    imageResult.append(image);
+    imageStatus.textContent = data.architecture + " · " + data.width + "×" + data.height + " · class: " + data.class;
+  } catch (error) {
+    imageStatus.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
