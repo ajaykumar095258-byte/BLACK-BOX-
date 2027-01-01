@@ -19,5 +19,7 @@ jobs:
       - run: npm run check
       - name: Install BLACKBOX image-learning dependencies
         run: python -m pip install --no-cache-dir -r image-model/requirements.txt
+      - name: Verify dataset license filtering
+        run: python image-model/test_prepare_coco.py
       - name: Train BLACKBOX RPF and verify a real PNG output
         run: python image-model/smoke_test.py
