@@ -18,7 +18,9 @@ def generate(checkpoint: Path, prompt: str, output: Path, seed: int = 11):
     torch.set_num_threads(1)
     saved = torch.load(checkpoint, map_location="cpu", weights_only=True)
     classes = saved["classes"]
-    matches = [name for name in classes if name.casefold() in prompt.casefold()]
+    normalize = lambda value: " ".join(value.casefold().replace("_", " ").replace("-", " ").split())
+    normalized_prompt = normalize(prompt)
+    matches = [name for name in classes if normalize(name) in normalized_prompt]
     if not matches:
         raise ValueError("Prompt must include one trained class: " + ", ".join(classes))
     class_name = max(matches, key=len)
