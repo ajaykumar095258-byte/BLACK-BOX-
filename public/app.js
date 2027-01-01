@@ -2,7 +2,7 @@ const messages = document.querySelector("#messages");
 const form = document.querySelector("#chat-form");
 const input = document.querySelector("#message");
 const status = document.querySelector("#status");
-const clearButton = document.querySelector("#clear-chat");
+const clearButton = document.querySelector("#clear-chat");\nconst sessionsSelect = document.querySelector("#chat-sessions");
 let sessionId = null;
 
 function actionButton(label, title, handler) {
@@ -93,15 +93,65 @@ async function regenerateAnswer() {
   } catch (error) { status.textContent = error.message; }
 }
 
-clearButton.addEventListener("click", async () => {
-  if (!sessionId) return;
+async function loadSessions() {
   try {
-    await request("/chat/" + encodeURIComponent(sessionId), { method: "DELETE" });
-    sessionId = null;
-    messages.replaceChildren();
-    status.textContent = "New local session";
+    const data = await request("/chat");
+    const selected = sessionId;
+    sessionsSelect.replaceChildren();
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Recent chats";
+    sessionsSelect.append(placeholder);
+    data.sessions.forEach(session => {
+      const option = document.createElement("option");
+      option.value = session.sessionId;
+      option.textContent = session.preview || "Conversation";
+      sessionsSelect.append(option);
+    });
+    sessionsSelect.value = selected || "";
+  } catch (error) { status.textContent = error.message; }
+}
+
+sessionsSelect.addEventListener("change", async () => {
+  if (!sessionsSelect.value) return;
+  sessionId = sessionsSelect.value;
+  localStorage.setItem("blackbox.sessionId", sessionId);
+  try {
+    await refreshHistory();
+    status.textContent = "Restored session · " + sessionId.slice(0, 8);
   } catch (error) { status.textContent = error.message; }
 });
+
+clearButton.addEventListener("click", () => {
+  sessionId = null;
+  localStorage.removeItem("blackbox.sessionId");
+  sessionsSelect.value = "";
+  messages.replaceChildren();
+  status.textContent = "New local session · previous chats are saved";
+});
+
+async function restoreLastSession() {
+  await loadSessions();
+  const saved = localStorage.getItem("blackbox.sessionId");
+  if (saved) {
+    const option = [...sessionsSelect.options].find(item => item.value === saved);
+    if (option) {
+      sessionId = saved;
+      sessionsSelect.value = saved;
+      await refreshHistory();
+      return;
+    }
+  }
+  const first = sessionsSelect.options[1];
+  if (first) {
+    sessionId = first.value;
+    sessionsSelect.value = sessionId;
+    localStorage.setItem("blackbox.sessionId", sessionId);
+    await refreshHistory();
+  }
+}
+
+restoreLastSession();
 
 form.addEventListener("submit", async event => {
   event.preventDefault();
