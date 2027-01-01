@@ -37,8 +37,6 @@ def generate(checkpoint: Path, prompt: str, output: Path, seed: int = 11):
                        noise_scale=0.012)[0]
         pixels = (pixels.permute(1, 2, 0).clamp(0, 1) * 255).round().to(torch.uint8).tolist()
     output.parent.mkdir(parents=True, exist_ok=True)
-    Image.new("RGB", (saved["image_size"], saved["image_size"])).putdata(
-        [tuple(pixel) for row in pixels for pixel in row])
     image = Image.new("RGB", (saved["image_size"], saved["image_size"]))
     image.putdata([tuple(pixel) for row in pixels for pixel in row])
     image.save(output, format="PNG")
