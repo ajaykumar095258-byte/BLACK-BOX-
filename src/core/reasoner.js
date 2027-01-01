@@ -1,10 +1,19 @@
 export class Reasoner {
   constructor(store) { this.store = store; }
   answer(query) {
+    if (typeof query !== "string" || !query.trim()) return { ok: false, answer: "Please provide a question.", evidence: [], confidence: 0 };
     const matches = this.store.search(query);
     if (!matches.length) return { ok: false, answer: "I don't have a verified knowledge record for that yet.", evidence: [], confidence: 0 };
     const best = matches.slice(0, 10);
-    return { ok: true, answer: best.map(r => [r.subject, r.predicate, r.object].join(" — ")).join("\n"), evidence: best.map(({ id, source, confidence }) => ({ id, source, confidence })), confidence: best.reduce((sum, r) => sum + r.confidence, 0) / best.length };
+    return { ok: true, answer: best.map(r => [r.subject, r.predicate, r.object].join(" — ")).join("\n"), evidence: best.map(({ id, source, sources, confidence }) => ({ id, source, sources, confidence })), confidence: best.reduce((sum, r) => sum + r.confidence, 0) / best.length };
+  }
+  explain(query) {
+    const result = this.answer(query);
+    return { ...result, steps: result.ok ? [
+      { step: 1, operation: "retrieve", detail: "Find stored records matching the query." },
+      { step: 2, operation: "trace", detail: "Attach record IDs, provenance and confidence." },
+      { step: 3, operation: "conclude", detail: "Return only evidence-backed statements." }
+    ] : [{ step: 1, operation: "stop", detail: "No matching evidence; no conclusion is produced." }] };
   }
   calculate(expression) {
     if (typeof expression !== "string" || expression.length > 200) throw new TypeError("invalid expression");
