@@ -77,6 +77,8 @@ def train(paths, output, steps=1000, batch_size=32, context_length=128,
         optimizer.load_state_dict(checkpoint["optimizer_state"])
         completed_steps = int(checkpoint["training"]["total_steps"])
         history = list(checkpoint["training"].get("history", []))
+        if "torch_rng_state" in checkpoint["training"]:
+            torch.set_rng_state(checkpoint["training"]["torch_rng_state"])
 
     def batch(source):
         max_start = len(source) - context_length - 1
@@ -93,7 +95,8 @@ def train(paths, output, steps=1000, batch_size=32, context_length=128,
             "model_config": config, "tokenizer": tokenizer.state_dict(),
             "state_dict": model.state_dict(), "optimizer_state": optimizer.state_dict(),
             "training": {"total_steps": completed_steps, "corpus_characters": len(text),
-                         "corpus_sha256": corpus_hash, "history": history},
+                         "corpus_sha256": corpus_hash, "history": history,
+                         "torch_rng_state": torch.get_rng_state()},
         }
 
     report_every = max(1, steps // 10)
