@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { KnowledgeStore } from "./core/knowledge-store.js";
+import { KnowledgeSourceReputation } from "./core/source-reputation.js";
 import { KnowledgeAuditLog } from "./core/audit-log.js";
 import { KnowledgePersistence } from "./core/persistence.js";
 import { ChatSessionPersistence } from "./core/chat-persistence.js";
@@ -20,6 +21,7 @@ const chatPersistence = new ChatSessionPersistence(process.env.BLACKBOX_CHAT_DAT
 const reasoner = new Reasoner(store);
 const chat = new ChatEngine(reasoner);
 const verifier = new KnowledgeVerifier(store);
+const sourceReputation = new KnowledgeSourceReputation(store);
 const learning = new LearningIngest(store, verifier);
 const media = new MediaEngine();
 const imageGenerator = new ImageGenerator();
@@ -36,6 +38,8 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" }); return res.end(body);
     }
     if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { status: "ok", name: "BLACKBOX", version: "0.6.0", stats: { knowledge: store.stats(), chat: chat.stats() } });
+    if (req.method === "GET" && url.pathname === "/knowledge/sources") return send(res, 200, { sources: sourceReputation.list() });
+    if (req.method === "GET" && url.pathname.startsWith("/knowledge/sources/") && url.pathname.endsWith("/reputation")) { const source = decodeURIComponent(url.pathname.slice("/knowledge/sources/".length, -"/reputation".length)); const reputation = sourceReputation.get(source); return reputation ? send(res, 200, reputation) : send(res, 404, { error: "knowledge source not found" }); }
     if (req.method === "GET" && url.pathname === "/knowledge") {
       const limitValue = url.searchParams.get("limit");
       const offsetValue = url.searchParams.get("offset");
