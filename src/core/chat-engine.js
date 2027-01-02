@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 export class ChatEngine {
   #sessions = new Map();
-  constructor(reasoner) { this.reasoner = reasoner; }
+  constructor(reasoner, languageModel = null) { this.reasoner = reasoner; this.languageModel = languageModel; }
 
   #resolveContext(text, priorMessages = []) {
     const followUp = /^(?:and\b|also\b|what about\b|how about\b|what is its\b|what are its\b|where is it\b|when did it\b|why is it\b|tell me more\b|explain more\b|more about\b)/i.test(text.trim());
@@ -53,6 +53,37 @@ export class ChatEngine {
     if (session.messages.length > 40) session.messages.splice(0, session.messages.length - 40);
     session.updatedAt = now;
     return { sessionId: id, message: response, history: session.messages.map(m => ({ ...m })) };
+  }
+
+  async replyWithModel({ sessionId, message } = {}) {
+    if (typeof message !== "string" || !message.trim()) throw new TypeError("message is required");
+    const text = message.trim().slice(0, 4000);
+    const id = sessionId || randomUUID();
+    let session = this.#sessions.get(id);
+    if (!session) {
+      session = { id, messages: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      this.#sessions.set(id, session);
+    }
+    let response = this.#composeResponse(text, session.messages);
+    const fallback = "I do not have enough verified knowledge stored to answer that yet. Add a sourced fact to the knowledge store and I can retrieve it.";
+    let modelUsed = false;
+    if (response === fallback && this.languageModel?.enabled) {
+      try {
+        const prompt = session.messages.slice(-12).map(item => (item.role === "user" ? "User: " : "BLACKBOX: ") + item.content).concat("User: " + this.#resolveContext(text, session.messages), "BLACKBOX:").join("\n");
+        const generated = await this.languageModel.generate(prompt);
+        if (generated) {
+          response = generated;
+          modelUsed = true;
+        }
+      } catch {
+        // Keep the verified-knowledge fallback if local inference is unavailable.
+      }
+    }
+    const now = new Date().toISOString();
+    session.messages.push({ role: "user", content: text, createdAt: now }, { role: "assistant", content: response, createdAt: now, ...(modelUsed ? { inference: "local-transformer-experimental" } : {}) });
+    if (session.messages.length > 40) session.messages.splice(0, session.messages.length - 40);
+    session.updatedAt = now;
+    return { sessionId: id, message: response, modelUsed, history: session.messages.map(m => ({ ...m })) };
   }
 
   history(sessionId) {
