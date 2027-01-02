@@ -97,3 +97,10 @@ The web UI can now delete a selected saved conversation. The session list refres
 - Replace validates the complete backup before changing the active store, then saves it atomically.
 - The web UI supports downloading a backup and selecting a JSON file to restore. Replace mode requires confirmation.
 - Backups include record provenance, confidence, timestamps and knowledge relationships.
+
+
+## Ranked knowledge search
+
+- Knowledge search ranks matches using subject, predicate and object relevance, with multi-term coverage and confidence as tie-breakers.
+- Results are deterministic and support pagination through `GET /knowledge?q=...&limit=50&offset=0`.
+- Reasoning retrieval includes explicitly linked records after direct query matches. This is transparent keyword ranking, not semantic embedding search.
