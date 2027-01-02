@@ -1,11 +1,11 @@
-const TASKS = new Set(["chat", "reason", "calculate", "image", "video", "status"]);
+const TASKS = new Set(["chat", "reason", "calculate", "image", "video", "status", "memory"]);
 
 export class UnifiedAICore {
-  constructor({ chat, reasoner, media, imageGenerator, knowledgeStore }) {
+  constructor({ chat, reasoner, media, imageGenerator, knowledgeStore, memory = null }) {
     for (const [name, value] of Object.entries({ chat, reasoner, media, imageGenerator, knowledgeStore })) {
       if (!value) throw new TypeError(name + " engine is required");
     }
-    this.engines = { chat, reasoner, media, imageGenerator, knowledgeStore };
+    this.engines = { chat, reasoner, media, imageGenerator, knowledgeStore, memory };
   }
 
   route(input = {}) {
@@ -19,7 +19,7 @@ export class UnifiedAICore {
   }
 
   status() {
-    const { chat, reasoner, media, knowledgeStore } = this.engines;
+    const { chat, media, knowledgeStore, memory } = this.engines;
     const languageModel = chat.languageModel;
     return {
       name: "BLACKBOX Unified AI Core",
@@ -34,6 +34,7 @@ export class UnifiedAICore {
         },
         reasoning: { connected: true },
         knowledge: { connected: true, records: knowledgeStore.stats().records },
+        memory: memory ? { connected: true, ...memory.stats() } : { connected: false },
         media: { connected: true, capabilities: media.capabilities() }
       }
     };
@@ -41,8 +42,17 @@ export class UnifiedAICore {
 
   async execute(input = {}) {
     const task = this.route(input);
-    const { chat, reasoner, media, imageGenerator } = this.engines;
+    const { chat, reasoner, media, imageGenerator, memory } = this.engines;
     if (task === "status") return { task, result: this.status() };
+    if (task === "memory") {
+      if (!memory) return { task, result: { available: false } };
+      const action = input.action || "search";
+      if (action === "remember") return { task, result: memory.remember(input) };
+      if (action === "recall") return { task, result: memory.recall(input.key, input.sessionId) };
+      if (action === "forget") return { task, result: { deleted: memory.forget(input.key, input.sessionId) } };
+      if (action === "search") return { task, result: memory.search(input.query || "", { sessionId: input.sessionId, limit: input.limit ?? 20 }) };
+      throw new TypeError("unsupported memory action");
+    }
     if (task === "chat") {
       const result = await chat.replyWithModel({ sessionId: input.sessionId, message: input.message });
       return { task, result };
