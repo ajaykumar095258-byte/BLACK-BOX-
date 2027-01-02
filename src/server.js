@@ -17,6 +17,7 @@ import { LanguageModelClient } from "./core/language-model-client.js";
 import { UnifiedAICore } from "./core/unified-ai-core.js";
 import { RelationshipDiscovery } from "./core/relationship-discovery.js";
 import { ConversationMemory } from "./core/conversation-memory.js";
+import { ConversationMemoryPersistence } from "./core/conversation-memory-persistence.js";
 
 const store = new KnowledgeStore();
 const persistence = new KnowledgePersistence(process.env.BLACKBOX_DATA || "./data/knowledge.json");
@@ -27,6 +28,7 @@ const reasoner = new Reasoner(store);
 const relationshipDiscovery = new RelationshipDiscovery(store);
 const languageModel = new LanguageModelClient();
 const memory = new ConversationMemory();
+const memoryPersistence = new ConversationMemoryPersistence(process.env.BLACKBOX_MEMORY_DATA || "./data/memory.json");
 const chat = new ChatEngine(reasoner, languageModel);
 const aiCore = new UnifiedAICore({ chat, reasoner, media: new MediaEngine(), imageGenerator: new ImageGenerator(), knowledgeStore: store, memory });
 const verifier = new KnowledgeVerifier(store);
@@ -122,7 +124,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/verify") return send(res, 200, { records: verifier.inspectAll() });
     if (req.method === "GET" && url.pathname.startsWith("/verify/")) { const record = store.get(url.pathname.split("/").at(-1)); return record ? send(res, 200, verifier.inspect(record)) : send(res, 404, { error: "knowledge record not found" }); }
     if (req.method === "GET" && url.pathname === "/ai/status") return send(res, 200, aiCore.status());
-    if (req.method === "POST" && url.pathname === "/ai/execute") { const output = await aiCore.execute(await readJson(req)); if (output.task === "chat") await chatPersistence.save(chat); return send(res, 200, output); }
+    if (req.method === "POST" && url.pathname === "/ai/execute") { const output = await aiCore.execute(await readJson(req)); if (output.task === "chat") await chatPersistence.save(chat); if (output.task === "memory" && output.result?.deleted !== false) await memoryPersistence.save(memory); return send(res, 200, output); }
     if (req.method === "POST" && url.pathname === "/chat") { const output = await aiCore.execute({ ...await readJson(req), task: "chat" }); await chatPersistence.save(chat); return send(res, 200, output.result); }
     if (req.method === "POST" && url.pathname === "/chat/stream") {
       const output = await aiCore.execute({ ...await readJson(req), task: "chat" });
@@ -191,5 +193,6 @@ async function readJson(req, maxBytes = 100000) {
 const port = Number(process.env.PORT || 3000);
 await persistence.load(store);
 await chatPersistence.load(chat);
+await memoryPersistence.load(memory);
 await audit.load(auditPath);
 server.listen(port, process.env.HOST || "127.0.0.1", () => console.log("BLACKBOX runtime listening on :" + port));
