@@ -8,10 +8,10 @@ export class Reasoner {
     const original = query.trim();
     const terms = queryTerms(original);
     const normalized = terms.join(" ");
-    let matches = this.store.searchRelated(original, { limit: 10, ...filters });
-    if (!matches.length && normalized && normalized !== original.toLocaleLowerCase()) {
-      matches = this.store.searchRelated(normalized, { limit: 10, ...filters });
-    }
+    let matches = normalized
+      ? this.store.searchRelated(normalized, { limit: 10, ...filters })
+      : [];
+    if (!matches.length) matches = this.store.searchRelated(original, { limit: 10, ...filters });
     if (!matches.length) return { ok: false, answer: "I don't have a verified knowledge record for that yet.", evidence: [], confidence: 0 };
     const best = matches.slice(0, 10);
     return { ok: true, answer: best.map(r => [r.subject, r.predicate, r.object].join(" — ")).join("\\n"), evidence: best.map(({ id, source, sources, confidence }) => ({ id, source, sources, confidence })), confidence: best.reduce((sum, r) => sum + r.confidence, 0) / best.length };
