@@ -1,0 +1,12 @@
+[
+  {
+    "language": "English",
+    "message": "Hello BLACKBOX",
+    "expected": "non-empty assistant response"
+  },
+  {
+    "language": "Hindi",
+    "message": "Namaste BLACKBOX",
+    "expected": "non-empty assistant response"
+  }
+]
