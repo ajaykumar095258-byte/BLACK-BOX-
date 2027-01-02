@@ -36,10 +36,19 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/knowledge") {
       const limitValue = url.searchParams.get("limit");
       const offsetValue = url.searchParams.get("offset");
+      const confidenceValue = url.searchParams.get("minConfidence");
       const options = {};
       if (limitValue !== null) options.limit = Math.min(500, Math.max(0, Number.parseInt(limitValue, 10) || 0));
       if (offsetValue !== null) options.offset = Math.max(0, Number.parseInt(offsetValue, 10) || 0);
-      return send(res, 200, { records: store.search(url.searchParams.get("q") || "", options) });
+      if (confidenceValue !== null) options.minConfidence = Number(confidenceValue);
+      for (const field of ["source", "subject", "predicate", "object", "sortBy"]) {
+        const value = url.searchParams.get(field);
+        if (value !== null) options[field] = value;
+      }
+      const records = url.searchParams.get("related") === "true"
+        ? store.searchRelated(url.searchParams.get("q") || "", options)
+        : store.search(url.searchParams.get("q") || "", options);
+      return send(res, 200, { records, count: records.length, filters: options });
     }
     if (req.method === "GET" && url.pathname === "/knowledge/export") {
       const snapshot = store.snapshot();
@@ -84,8 +93,8 @@ const server = createServer(async (req, res) => {
       await chatPersistence.save(chat);
       return deleted ? send(res, 200, { deleted: true, sessionId }) : send(res, 404, { error: "chat session not found" });
     }
-    if (req.method === "POST" && url.pathname === "/reason") { const body = await readJson(req); if (typeof body.query !== "string") return send(res, 400, { error: "query is required" }); return send(res, 200, reasoner.answer(body.query)); }
-    if (req.method === "POST" && url.pathname === "/reason/explain") { const body = await readJson(req); if (typeof body.query !== "string") return send(res, 400, { error: "query is required" }); return send(res, 200, reasoner.explain(body.query)); }
+    if (req.method === "POST" && url.pathname === "/reason") { const body = await readJson(req); if (typeof body.query !== "string") return send(res, 400, { error: "query is required" }); return send(res, 200, reasoner.answer(body.query, body.filters || {})); }
+    if (req.method === "POST" && url.pathname === "/reason/explain") { const body = await readJson(req); if (typeof body.query !== "string") return send(res, 400, { error: "query is required" }); return send(res, 200, reasoner.explain(body.query, body.filters || {})); }
     if (req.method === "POST" && url.pathname === "/calculate") return send(res, 200, reasoner.calculate((await readJson(req)).expression));
     if (req.method === "GET" && url.pathname === "/media/capabilities") return send(res, 200, media.capabilities());
     if (req.method === "POST" && url.pathname === "/media/generate") {
