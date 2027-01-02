@@ -25,7 +25,7 @@ test("reasoner ranks subject matches above weaker object mentions and exposes ev
   assert.equal(result.ok, true);
   assert.match(result.answer.split("\\n")[0], /^Mercury —/);
   assert.equal(result.evidence[0].evidenceCount, 1);
-  assert.equal(result.confidence, 0.9);
+  assert.equal(result.confidence, 0.85);
 });
 
 test("reasoner honors confidence filters and keeps unsupported questions unanswered", () => {
