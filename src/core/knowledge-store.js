@@ -238,7 +238,7 @@ export class KnowledgeStore {
     for (const item of snapshot.records) {
       const sources = Array.isArray(item.sources) && item.sources.length ? item.sources : [item.source || "unknown"];
       let added;
-      for (const source of sources) added = this.add({ subject: item.subject, predicate: item.predicate, object: item.object, source, confidence: item.confidence });
+      for (const source of sources) added = this.add({ subject: item.subject, predicate: item.predicate, object: item.object, source, confidence: item.confidence, evidence: item.evidence || [] });
       idMap.set(item.id, added.id);
     }
     for (const edge of snapshot.edges) this.link(idMap.get(edge.from), idMap.get(edge.to), edge.relation);
