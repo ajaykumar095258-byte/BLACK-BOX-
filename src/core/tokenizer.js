@@ -1,4 +1,4 @@
-const splitUnits = text => String(text).normalize("NFKC").match(/[\p{L}\p{N}_]+|[^\s]/gu) || [];
+const splitUnits = text => String(text).normalize("NFKC").match(/[\\p{L}\\p{N}_]+|\\s+|[^\\s]/gu) || [];
 
 export class BlackboxTokenizer {
   constructor({ vocabulary = [], merges = [] } = {}) {
