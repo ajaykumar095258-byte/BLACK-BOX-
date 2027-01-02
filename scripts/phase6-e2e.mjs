@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const fixturePath = join(root, "test-data", "phase6-bilingual.json");
+const cases = JSON.parse(await readFile(fixturePath, "utf8"));
+const dataDir = await mkdtemp(join(tmpdir(), "blackbox-phase6-"));
+const reserve = createServer();
+await new Promise((resolve, reject) => reserve.once("error", reject).listen(0, "127.0.0.1", resolve));
+const port = reserve.address().port;
+await new Promise(resolve => reserve.close(resolve));
+
+const env = {
+  ...process.env,
+  HOST: "127.0.0.1",
+  PORT: String(port),
+  BLACKBOX_DATA: join(dataDir, "knowledge.json"),
+  BLACKBOX_AUDIT_DATA: join(dataDir, "audit.json"),
+  BLACKBOX_CHAT_DATA: join(dataDir, "chats.json"),
+  BLACKBOX_MEMORY_DATA: join(dataDir, "memory.json"),
+  BLACKBOX_IMAGE_OUTPUT: join(dataDir, "generated")
+};
+const child = spawn(process.execPath, ["src/server.js"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
+let logs = "";
+child.stdout.setEncoding("utf8");
+child.stderr.setEncoding("utf8");
+child.stdout.on("data", chunk => { logs += chunk; });
+child.stderr.on("data", chunk => { logs += chunk; });
+
+const base = `http://127.0.0.1:${port}`;
+async function waitForServer() {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) throw new Error("BLACKBOX exited during startup: " + logs);
+    try {
+      const response = await fetch(base + "/health");
+      if (response.ok) return response.json();
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error("BLACKBOX did not become healthy: " + logs);
+}
+async function json(path, options = {}) {
+  const response = await fetch(base + path, {
+    ...options,
+    headers: { "content-type": "application/json", ...(options.headers || {}) }
+  });
+  const body = await response.json();
+  assert.ok(response.ok, `${options.method || "GET"} ${path} returned ${response.status}: ${JSON.stringify(body)}`);
+  return body;
+}
+
+let stopped = false;
+try {
+  const health = await waitForServer();
+  assert.equal(health.status, "ok");
+  assert.equal(health.name, "BLACKBOX");
+
+  const status = await json("/ai/status");
+  assert.equal(status.engines.chat.connected, true);
+  assert.equal(status.engines.reasoning.connected, true);
+  assert.equal(status.engines.knowledge.connected, true);
+
+  const record = await json("/knowledge", {
+    method: "POST",
+    body: JSON.stringify({ subject: "Earth", predicate: "is", object: "a planet", source: "phase6-e2e", confidence: 0.99 })
+  });
+  assert.ok(record.id);
+  const search = await json("/knowledge?q=Earth");
+  assert.ok(search.records.some(item => item.id === record.id));
+  const answer = await json("/reason", { method: "POST", body: JSON.stringify({ query: "What is Earth?" }) });
+  assert.equal(answer.ok, true);
+  assert.match(answer.answer, /Earth/);
+
+  const calculation = await json("/calculate", { method: "POST", body: JSON.stringify({ expression: "6 * (7 + 1)" }) });
+  assert.equal(calculation.value, 48);
+
+  for (const item of cases) {
+    const chat = await json("/chat", { method: "POST", body: JSON.stringify({ message: item.message }) });
+    assert.equal(typeof chat.message, "string");
+    assert.ok(chat.message.trim().length > 0, item.language + " chat response was empty");
+    assert.ok(chat.sessionId);
+    const history = await json("/chat/" + encodeURIComponent(chat.sessionId));
+    assert.equal(history.history.length, 2);
+  }
+
+  const memory = await json("/ai/execute", {
+    method: "POST",
+    body: JSON.stringify({ task: "memory", action: "remember", key: "phase6-check", value: "temporary test value", sessionId: "phase6" })
+  });
+  assert.equal(memory.result.key, "phase6-check");
+  const recalled = await json("/ai/execute", {
+    method: "POST",
+    body: JSON.stringify({ task: "memory", action: "recall", key: "phase6-check", sessionId: "phase6" })
+  });
+  assert.equal(recalled.result.value, "temporary test value");
+  await json("/ai/execute", {
+    method: "POST",
+    body: JSON.stringify({ task: "memory", action: "forget", key: "phase6-check", sessionId: "phase6" })
+  });
+  const memoryStatus = await json("/ai/status");
+  assert.equal(memoryStatus.engines.memory.items, 0, "memory lifecycle left a retained item");
+
+  const load = await Promise.all(Array.from({ length: 30 }, () => fetch(base + "/health")));
+  assert.ok(load.every(response => response.status === 200), "concurrent health requests failed");
+
+  const exportResult = await json("/knowledge/export");
+  assert.ok(exportResult.snapshot.records.some(item => item.id === record.id));
+
+  child.kill("SIGTERM");
+  const exitCode = await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("BLACKBOX did not shut down: " + logs)), 10000);
+    child.once("exit", code => { clearTimeout(timeout); resolve(code); });
+  });
+  stopped = true;
+  assert.equal(exitCode, 0, "BLACKBOX graceful shutdown failed: " + logs);
+  const persisted = JSON.parse(await readFile(join(dataDir, "knowledge.json"), "utf8"));
+  assert.ok(persisted.records.some(item => item.id === record.id), "knowledge was not persisted on shutdown");
+  console.log("Phase 6 E2E PASS: startup, health, engine status, knowledge, reasoning, calculation, Hindi/English chat, memory lifecycle, concurrent load, export and graceful persistence.");
+} finally {
+  if (!stopped && child.exitCode === null) {
+    child.kill("SIGTERM");
+    await new Promise(resolve => child.once("exit", resolve));
+  }
+  await rm(dataDir, { recursive: true, force: true });
+}
