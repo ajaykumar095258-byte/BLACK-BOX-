@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ConversationMemory } from "../src/core/conversation-memory.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const fixturePath = join(root, "test-data", "phase6-bilingual.json");
@@ -106,8 +107,19 @@ try {
   const memoryStatus = await json("/ai/status");
   assert.equal(memoryStatus.engines.memory.items, 0, "memory lifecycle left a retained item");
 
+  const memoryProbe = new ConversationMemory({ maxItems: 100 });
+  for (let index = 0; index < 5000; index++) {
+    const key = "leak-probe-" + index;
+    memoryProbe.remember({ key, value: "temporary", sessionId: "leak-check" });
+    memoryProbe.forget(key, "leak-check");
+  }
+  assert.equal(memoryProbe.stats().items, 0, "memory retained items after 5,000 remember/forget cycles");
+
+  const loadStarted = performance.now();
   const load = await Promise.all(Array.from({ length: 30 }, () => fetch(base + "/health")));
+  const loadDurationMs = performance.now() - loadStarted;
   assert.ok(load.every(response => response.status === 200), "concurrent health requests failed");
+  assert.ok(loadDurationMs < 10000, "concurrent health requests exceeded the 10-second safety ceiling");
 
   const exportResult = await json("/knowledge/export");
   assert.ok(exportResult.snapshot.records.some(item => item.id === record.id));
@@ -121,7 +133,7 @@ try {
   assert.equal(exitCode, 0, "BLACKBOX graceful shutdown failed: " + logs);
   const persisted = JSON.parse(await readFile(join(dataDir, "knowledge.json"), "utf8"));
   assert.ok(persisted.records.some(item => item.id === record.id), "knowledge was not persisted on shutdown");
-  console.log("Phase 6 E2E PASS: startup, health, engine status, knowledge, reasoning, calculation, Hindi/English chat, memory lifecycle, concurrent load, export and graceful persistence.");
+  console.log("Phase 6 E2E PASS: startup, health, engine status, knowledge, reasoning, calculation, Hindi/English chat, memory lifecycle, 5,000-cycle memory-retention check, concurrent load, export and graceful persistence.");
 } finally {
   if (!stopped && child.exitCode === null) {
     child.kill("SIGTERM");
