@@ -21,7 +21,7 @@ def load_corpus(paths):
             texts.append(file.read_text(encoding="utf-8"))
         else:
             raise FileNotFoundError(file)
-    text = "\\n".join(part for part in texts if part.strip())
+    text = "\n".join(part for part in texts if part.strip())
     if len(text) < 20:
         raise ValueError("training corpus must contain at least 20 characters")
     return text
