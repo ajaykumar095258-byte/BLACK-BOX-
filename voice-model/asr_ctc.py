@@ -82,8 +82,8 @@ class AcousticCTC(nn.Module):
     def __init__(self, vocab_size: int, hidden: int = 192):
         super().__init__()
         self.encoder = nn.Sequential(
-            nn.Conv2d(1, 32, 3, stride=(2, 1), padding=1), nn.GELU(),
-            nn.Conv2d(32, 64, 3, stride=(2, 1), padding=1), nn.GELU(),
+            nn.Conv2d(1, 32, 3, stride=(1, 2), padding=1), nn.GELU(),
+            nn.Conv2d(32, 64, 3, stride=(1, 2), padding=1), nn.GELU(),
         )
         self.rnn = nn.GRU(64 * 65, hidden, num_layers=2, batch_first=True,
                           bidirectional=True, dropout=0.15)
@@ -91,8 +91,8 @@ class AcousticCTC(nn.Module):
 
     def forward(self, features: torch.Tensor) -> torch.Tensor:
         # features: [batch, time, 257]
-        x = self.encoder(features.unsqueeze(1)).mean(dim=3)
-        x = x.transpose(1, 2)
+        x = self.encoder(features.unsqueeze(1))
+        x = x.permute(0, 2, 1, 3).reshape(x.shape[0], x.shape[2], -1)
         x, _ = self.rnn(x)
         return self.head(x).log_softmax(dim=-1)
 
