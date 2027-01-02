@@ -84,7 +84,7 @@ try {
 
   const voiceAsset = await fetch(base + "/voice.js");
   assert.equal(voiceAsset.status, 200, "voice browser module must be served");
-  assert.match(await voiceAsset.text(), /Speak to BLACKBOX/);
+  assert.match(await voiceAsset.text(), /#voice-talk/);
 
   const sampleRate = 16000;
   const sampleCount = sampleRate;
