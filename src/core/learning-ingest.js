@@ -17,6 +17,18 @@ export class LearningIngest {
           (!Number.isFinite(item.confidence) || item.confidence < 0 || item.confidence > 1)) {
         throw new RangeError("confidence must be between 0 and 1");
       }
+      if (item.evidence !== undefined) {
+        if (!Array.isArray(item.evidence)) throw new TypeError("evidence must be an array");
+        for (const evidence of item.evidence) {
+          if (!evidence || typeof evidence !== "object" || Array.isArray(evidence) || typeof evidence.source !== "string" || !evidence.source.trim()) throw new TypeError("each evidence item needs a source");
+          if (evidence.confidence !== undefined && (!Number.isFinite(evidence.confidence) || evidence.confidence < 0 || evidence.confidence > 1)) throw new RangeError("evidence confidence must be between 0 and 1");
+          if (evidence.url) {
+            let parsed;
+            try { parsed = new URL(evidence.url); } catch { throw new TypeError("evidence URL must be a valid HTTP(S) URL"); }
+            if (!["http:", "https:"].includes(parsed.protocol)) throw new TypeError("evidence URL must use HTTP or HTTPS");
+          }
+        }
+      }
     }
     return records;
   }
