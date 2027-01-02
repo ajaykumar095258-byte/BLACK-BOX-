@@ -54,7 +54,7 @@ const server = createServer(async (req, res) => {
       return send(res, 200, { records, count: records.length, filters: options });
     }
     if (req.method === "GET" && url.pathname === "/knowledge/audit") { const limit = Math.min(500, Math.max(0, Number.parseInt(url.searchParams.get("limit") || "100", 10) || 0)); const offset = Math.max(0, Number.parseInt(url.searchParams.get("offset") || "0", 10) || 0); return send(res, 200, { events: audit.list({ recordId: url.searchParams.get("recordId") || undefined, action: url.searchParams.get("action") || undefined, limit, offset }), total: audit.snapshot().events.length }); }
-    if (req.method === "GET" && /^\\/knowledge\\/[^/]+\\/history$/.test(url.pathname)) { const id = decodeURIComponent(url.pathname.split("/")[2]); const record = store.get(id); return record ? send(res, 200, { recordId: id, events: audit.list({ recordId: id, limit: 500 }) }) : send(res, 404, { error: "knowledge record not found" }); }
+    if (req.method === "GET" && url.pathname.startsWith("/knowledge/") && url.pathname.endsWith("/history") && url.pathname.split("/").length === 4) { const id = decodeURIComponent(url.pathname.split("/")[2]); const record = store.get(id); return record ? send(res, 200, { recordId: id, events: audit.list({ recordId: id, limit: 500 }) }) : send(res, 404, { error: "knowledge record not found" }); }
     if (req.method === "GET" && url.pathname === "/knowledge/export") {
       const snapshot = store.snapshot();
       res.writeHead(200, { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="blackbox-knowledge-backup.json"' });
