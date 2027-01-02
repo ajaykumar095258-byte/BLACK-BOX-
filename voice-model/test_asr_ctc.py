@@ -7,7 +7,7 @@ from asr_ctc import AcousticCTC, Alphabet, acoustic_features, edit_distance
 class ASRCTCTests(unittest.TestCase):
     def test_alphabet_collapses_ctc_repeats_and_blanks(self):
         alphabet = Alphabet(["a", "b", " "])
-        self.assertEqual(alphabet.decode([1, 1, 0, 2, 2, 0, 1]), "a ba")
+        self.assertEqual(alphabet.decode([1, 1, 0, 2, 2, 0, 1]), "aba")
 
     def test_model_returns_framewise_log_probabilities(self):
         model = AcousticCTC(vocab_size=12, hidden=24)
