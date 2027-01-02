@@ -174,3 +174,13 @@ Knowledge records can carry structured evidence entries with a source name, evid
 - The explainable score combines record completeness, declared confidence, evidence coverage, evidence reliability, source diversity, and a conflict penalty.
 - Grades are `high`, `medium`, or `low`. The summary includes average score and grade/conflict counts.
 - Scores are heuristic review aids, not truth probabilities. Declared confidence and evidence reliability are not independently verified. Conflicting facts remain stored and are flagged rather than silently removed.
+
+
+## Deployment foundation (Phase 7)
+
+- Windows and Linux setup, run and troubleshooting steps: see [DEPLOYMENT.md](DEPLOYMENT.md).
+- Run `npm run platform:check` to validate Node.js 20+, Python 3.11+ and required runtime files.
+- Run `npm run package:portable` to create `dist/blackbox-portable/`.
+- GitHub Actions tests and packages the portable source on Windows and Linux and uploads 30-day build artifacts.
+- Android groundwork targets Termux-compatible Node/Python runtime checks. A native Android APK, Android UI and background-service integration are not yet implemented.
+- Version tags `v*` trigger a GitHub Release containing the Windows/Linux portable source artifacts.
