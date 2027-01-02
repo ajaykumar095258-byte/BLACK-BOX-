@@ -16,3 +16,22 @@ test("reasoner understands natural-language question framing around stored terms
 });
 
 test("calculator respects precedence and parentheses", () => { const r = new Reasoner(new KnowledgeStore()); assert.equal(r.calculate("2 + 3 * (4 - 1)").value, 11); assert.throws(() => r.calculate("2 / 0")); assert.throws(() => r.calculate("process.exit()")); });
+
+test("reasoner ranks subject matches above weaker object mentions and exposes evidence counts", () => {
+  const store = new KnowledgeStore();
+  store.add({ subject: "Mercury", predicate: "is", object: "a planet", source: "astronomy", confidence: 0.9, evidence: [{ source: "reference-book", type: "publication", confidence: 0.95 }] });
+  store.add({ subject: "Lead", predicate: "contains", object: "mercury", source: "chemistry", confidence: 0.8 });
+  const result = new Reasoner(store).answer("Tell me about Mercury");
+  assert.equal(result.ok, true);
+  assert.match(result.answer.split("\\n")[0], /^Mercury —/);
+  assert.equal(result.evidence[0].evidenceCount, 1);
+  assert.equal(result.confidence, 0.9);
+});
+
+test("reasoner honors confidence filters and keeps unsupported questions unanswered", () => {
+  const store = new KnowledgeStore();
+  store.add({ subject: "Mars", predicate: "has", object: "two moons", source: "reference", confidence: 0.6 });
+  const reasoner = new Reasoner(store);
+  assert.equal(reasoner.answer("Mars", { minConfidence: 0.8 }).ok, false);
+  assert.equal(reasoner.answer("Jupiter", { minConfidence: 0.2 }).ok, false);
+});
