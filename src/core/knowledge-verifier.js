@@ -14,7 +14,9 @@ export class KnowledgeVerifier {
       .map(records => {
         const evidence = records.map(record => ({
           ...record,
-          independentSources: new Set((record.sources || [record.source]).filter(source => source !== "human-conflict-resolution")).size,
+          independentSources: new Set([...(record.sources || [record.source]), ...(record.evidence || []).map(item => item.source)].filter(source => source !== "human-conflict-resolution")).size,
+          evidenceItems: record.evidence || [],
+          evidenceReliability: (record.evidence || []).length ? Number(((record.evidence || []).reduce((sum, item) => sum + item.confidence, 0) / record.evidence.length).toFixed(3)) : null,
           evidenceScore: Number((record.confidence * 0.7 + Math.min(1, new Set((record.sources || [record.source]).filter(source => source !== "human-conflict-resolution")).size / 4) * 0.3).toFixed(3)),
           resolved: (record.sources || []).includes("human-conflict-resolution")
         })).sort((a, b) => b.evidenceScore - a.evidenceScore || b.createdAt.localeCompare(a.createdAt));
@@ -45,7 +47,9 @@ export class KnowledgeVerifier {
       other.predicate.toLocaleLowerCase() === record.predicate.toLocaleLowerCase() &&
       other.object.toLocaleLowerCase() !== record.object.toLocaleLowerCase()
     );
-    const independentSources = new Set(record.sources || [record.source]).size;
+    const independentSources = new Set([...(record.sources || [record.source]), ...(record.evidence || []).map(item => item.source)]).size;
+    const evidenceItems = record.evidence || [];
+    const evidenceReliability = evidenceItems.length ? Number((evidenceItems.reduce((sum, item) => sum + item.confidence, 0) / evidenceItems.length).toFixed(3)) : null;
     return {
       id: record.id,
       status: conflicts.length ? "conflict" : independentSources >= 2 ? "corroborated" : "unconfirmed",
