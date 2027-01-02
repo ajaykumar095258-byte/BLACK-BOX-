@@ -13,6 +13,7 @@ import { MediaEngine } from "./core/media-engine.js";
 import { ImageGenerator } from "./core/image-generator.js";
 import { Reasoner } from "./core/reasoner.js";
 import { ChatEngine } from "./core/chat-engine.js";
+import { LanguageModelClient } from "./core/language-model-client.js";
 import { RelationshipDiscovery } from "./core/relationship-discovery.js";
 
 const store = new KnowledgeStore();
@@ -22,7 +23,8 @@ const auditPath = process.env.BLACKBOX_AUDIT_DATA || "./data/knowledge-audit.jso
 const chatPersistence = new ChatSessionPersistence(process.env.BLACKBOX_CHAT_DATA || "./data/chats.json");
 const reasoner = new Reasoner(store);
 const relationshipDiscovery = new RelationshipDiscovery(store);
-const chat = new ChatEngine(reasoner);
+const languageModel = new LanguageModelClient();
+const chat = new ChatEngine(reasoner, languageModel);
 const verifier = new KnowledgeVerifier(store);
 const quality = new KnowledgeQualityScorer(store, verifier);
 const sourceReputation = new KnowledgeSourceReputation(store);
@@ -115,7 +117,7 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/verify") return send(res, 200, { records: verifier.inspectAll() });
     if (req.method === "GET" && url.pathname.startsWith("/verify/")) { const record = store.get(url.pathname.split("/").at(-1)); return record ? send(res, 200, verifier.inspect(record)) : send(res, 404, { error: "knowledge record not found" }); }
-    if (req.method === "POST" && url.pathname === "/chat") { const result = chat.reply(await readJson(req)); await chatPersistence.save(chat); return send(res, 200, result); }
+    if (req.method === "POST" && url.pathname === "/chat") { const result = await chat.replyWithModel(await readJson(req)); await chatPersistence.save(chat); return send(res, 200, result); }
     if (req.method === "POST" && url.pathname === "/chat/stream") {
       const result = chat.reply(await readJson(req));
       await chatPersistence.save(chat);
