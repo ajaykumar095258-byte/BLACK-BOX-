@@ -31,3 +31,7 @@
 #voice-status{margin:0;color:#9fc2ff;font-size:12px}
 #voice-reply{margin:0;color:#e7efff;font-size:14px;line-height:1.6;min-height:20px}
 .voice-console small{color:#8290ad;line-height:1.5}
+
+.voice-actions button:nth-child(3){background:#2a6a57;border-color:#3a9c7c}
+.voice-actions button:nth-child(4){background:#482b37;border-color:#9c506b}
+.voice-actions button:disabled{opacity:.45;cursor:not-allowed}
