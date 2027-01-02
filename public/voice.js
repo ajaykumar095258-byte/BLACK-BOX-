@@ -114,16 +114,76 @@ async function post(path, payload) {
   return data;
 }
 
-async function playSpeech(audioBase64) {
+async function monitorForInterruption(audio) {
+  let stream;
+  let context;
+  let frame = 0;
+  let voicedSince = 0;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    });
+    context = new AudioContext();
+    const source = context.createMediaStreamSource(stream);
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 1024;
+    source.connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    return await new Promise(resolve => {
+      let stopped = false;
+      const stop = () => {
+        if (stopped) return;
+        stopped = true;
+        cancelAnimationFrame(frame);
+        stream?.getTracks().forEach(track => track.stop());
+        if (context?.state !== "closed") void context.close();
+        resolve();
+      };
+      const inspect = () => {
+        if (stopped || audio.paused || audio.ended) return stop();
+        analyser.getFloatTimeDomainData(samples);
+        let energy = 0;
+        for (const sample of samples) energy += sample * sample;
+        const rms = Math.sqrt(energy / samples.length);
+        if (rms > 0.035) {
+          if (!voicedSince) voicedSince = performance.now();
+          if (performance.now() - voicedSince > 220) {
+            audio.pause();
+            voiceStatus.textContent = "Interruption detected · listening to you";
+            return stop();
+          }
+        } else voicedSince = 0;
+        frame = requestAnimationFrame(inspect);
+      };
+      frame = requestAnimationFrame(inspect);
+      audio.addEventListener("ended", stop, { once: true });
+      audio.addEventListener("pause", stop, { once: true });
+    });
+  } catch {
+    stream?.getTracks().forEach(track => track.stop());
+    if (context?.state !== "closed") await context.close().catch(() => {});
+  }
+}
+
+async function playSpeech(audioBase64, { interruptible = false } = {}) {
   if (!audioBase64) return;
   const audio = new Audio("data:audio/wav;base64," + audioBase64);
   activeAudio = audio;
-  await new Promise((resolve, reject) => {
-    audio.addEventListener("ended", resolve, { once: true });
-    audio.addEventListener("error", reject, { once: true });
-    audio.addEventListener("pause", resolve, { once: true });
-    audio.play().catch(reject);
-  }).finally(() => { if (activeAudio === audio) activeAudio = null; });
+  try {
+    await audio.play();
+    if (interruptible) {
+      await monitorForInterruption(audio);
+    } else {
+      await new Promise((resolve, reject) => {
+        audio.addEventListener("ended", resolve, { once: true });
+        audio.addEventListener("error", reject, { once: true });
+        audio.addEventListener("pause", resolve, { once: true });
+      });
+    }
+  } finally {
+    if (!audio.paused) audio.pause();
+    if (activeAudio === audio) activeAudio = null;
+  }
 }
 
 function setListening(value) {
