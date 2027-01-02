@@ -1,7 +1,7 @@
 name: BLACKBOX CI
 on:
   push:
-    branches: [main]
+    branches: [main, phase-6-full-testing]
   pull_request:
     branches: [main]
 jobs:
