@@ -34,6 +34,12 @@
   <div id="knowledge-records" class="knowledge-records"></div>
   <p id="knowledge-status" class="image-status">Search stored knowledge to manage records.</p>
 </section>
+<section class="image-panel">
+  <div class="panel-head"><div><h3>Bulk Knowledge Import</h3><p>Import up to 500 records and connect them by record index</p></div><span class="field-tag">BULK</span></div>
+  <textarea id="bulk-knowledge-json" rows="7" placeholder='{"records":[{"subject":"Earth","predicate":"is","object":"planet","source":"user"}],"links":[]}' aria-label="Bulk knowledge JSON"></textarea>
+  <div class="composer"><button id="bulk-knowledge-submit" type="button">Validate & Import ↗</button></div>
+  <p id="bulk-knowledge-status" class="image-status">JSON format: records array, optional links array with from/to indexes and relation.</p>
+</section>
 <footer><span>BLACKBOX ENGINE</span><span>VERSION 0.6.0 · EXPERIMENTAL BUILD</span></footer>
 </main><script type="module" src="/app.js"></script>
 </body></html>
