@@ -25,7 +25,8 @@ export class LanguageModelClient {
       "language-model/generate.py",
       "--checkpoint", this.checkpoint,
       "--prompt", prompt.slice(0, 4000),
-      "--max-new-tokens", String(this.maxNewTokens),\n      "--continuation-only"
+      "--max-new-tokens", String(this.maxNewTokens),
+      "--continuation-only"
     ], {
       timeout: this.timeoutMs,
       maxBuffer: 1024 * 1024,
