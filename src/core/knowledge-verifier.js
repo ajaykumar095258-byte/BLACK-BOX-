@@ -47,14 +47,17 @@ export class KnowledgeVerifier {
       other.predicate.toLocaleLowerCase() === record.predicate.toLocaleLowerCase() &&
       other.object.toLocaleLowerCase() !== record.object.toLocaleLowerCase()
     );
-    const independentSources = new Set([...(record.sources || [record.source]), ...(record.evidence || []).map(item => item.source)]).size;
-    const evidenceItems = record.evidence || [];
-    const evidenceReliability = evidenceItems.length ? Number((evidenceItems.reduce((sum, item) => sum + item.confidence, 0) / evidenceItems.length).toFixed(3)) : null;
+    const evidence = record.evidence || [];
+    const independentSources = new Set([...(record.sources || [record.source]), ...evidence.map(item => item.source)]).size;
+    const evidenceReliability = evidence.length ? Number((evidence.reduce((sum, item) => sum + item.confidence, 0) / evidence.length).toFixed(3)) : null;
     return {
       id: record.id,
       status: conflicts.length ? "conflict" : independentSources >= 2 ? "corroborated" : "unconfirmed",
       confidence: record.confidence,
       independentSources,
+      evidenceCount: evidence.length,
+      evidenceReliability,
+      evidence: structuredClone(evidence),
       conflicts: conflicts.map(({ id, subject, predicate, object, source, sources, confidence }) => ({ id, subject, predicate, object, source, sources, confidence })),
       note: conflicts.length ? "Conflicting records need human review." :
         independentSources >= 2 ? "Multiple sources support this record; source quality still matters." :
