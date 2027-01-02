@@ -156,3 +156,12 @@ BLACKBOX stores an append-only audit log separately from the knowledge snapshot 
 ## Knowledge evidence sources
 
 Knowledge records can carry structured evidence entries with a source name, evidence type, optional HTTP(S) reference URL, a 0–1 reliability estimate, and notes. Add an entry with `POST /knowledge/:id/evidence`, read entries with `GET /knowledge/:id/evidence`, or include an `evidence` array when creating a record with `POST /knowledge`. Evidence is stored in the existing knowledge snapshot, so normal backup/export and import preserve it; old version-1 snapshots without evidence remain supported. Verification responses expose `evidenceCount`, average `evidenceReliability`, and the evidence entries. URLs are recorded only; BLACKBOX does not automatically fetch or trust external pages. Reliability values are recorded estimates, not independently verified truth scores.
+
+
+## Knowledge source reputation
+
+- `GET /knowledge/sources` lists every recorded source with an explainable reputation estimate.
+- `GET /knowledge/sources/:source/reputation` returns one source's observation history.
+- Estimates use a smoothed average of the confidence values already recorded on knowledge records and evidence entries. The default prior is 0.5 with weight 2.
+- Each observation identifies its record, type, timestamp and declared confidence. Evidence and record-source observations are counted separately; recordCount reports distinct facts.
+- These are declared-confidence estimates, not independently verified source-quality scores. BLACKBOX does not fetch source URLs or claim that repeated use proves reliability. New evidence changes the derived estimate automatically; no separate reputation database or backup migration is required.
