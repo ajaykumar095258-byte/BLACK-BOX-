@@ -31,10 +31,37 @@ export class KnowledgeStore {
   snapshot() { return { version: 1, records: this.search(), edges: [...this.#edges.values()] }; }
   restore(snapshot) {
     if (!snapshot || snapshot.version !== 1 || !Array.isArray(snapshot.records) || !Array.isArray(snapshot.edges)) throw new Error("invalid knowledge snapshot");
+    const idMap = new Map();
+    for (const item of snapshot.records) {
+      if (!item || typeof item.id !== "string" || idMap.has(item.id)) throw new Error("invalid or duplicate knowledge record ID");
+      const sources = Array.isArray(item.sources) && item.sources.length ? item.sources : [item.source || "unknown"];
+      let added;
+      for (const source of sources) added = this.add({ subject: item.subject, predicate: item.predicate, object: item.object, source, confidence: item.confidence });
+      idMap.set(item.id, added.id);
+    }
+    for (const edge of snapshot.edges) {
+      if (!edge || !idMap.has(String(edge.from)) || !idMap.has(String(edge.to))) throw new Error("knowledge relationship references an unknown record");
+      this.link(idMap.get(String(edge.from)), idMap.get(String(edge.to)), edge.relation);
+    }
+    return this.stats();
+  }
+  importSnapshot(snapshot, mode = "merge") {
+    if (mode !== "merge" && mode !== "replace") throw new Error("mode must be merge or replace");
+    const validated = new KnowledgeStore();
+    validated.restore(snapshot);
+    if (mode === "replace") {
+      this.#records.clear(); this.#fingerprints.clear(); this.#edges.clear(); this.#nextId = 1;
+      this.restore(validated.snapshot());
+      return { mode, ...this.stats() };
+    }
+    const idMap = new Map();
     for (const item of snapshot.records) {
       const sources = Array.isArray(item.sources) && item.sources.length ? item.sources : [item.source || "unknown"];
-      for (const source of sources) this.add({ subject: item.subject, predicate: item.predicate, object: item.object, source, confidence: item.confidence });
+      let added;
+      for (const source of sources) added = this.add({ subject: item.subject, predicate: item.predicate, object: item.object, source, confidence: item.confidence });
+      idMap.set(item.id, added.id);
     }
-    for (const edge of snapshot.edges) this.link(edge.from, edge.to, edge.relation);
+    for (const edge of snapshot.edges) this.link(idMap.get(edge.from), idMap.get(edge.to), edge.relation);
+    return { mode, ...this.stats() };
   }
 }
