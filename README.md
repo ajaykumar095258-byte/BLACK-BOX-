@@ -119,3 +119,22 @@ The web UI can now delete a selected saved conversation. The session list refres
 - Delete a record with `DELETE /knowledge/:id`; all relationships connected to that record are removed in the same operation.
 - Both operations persist changes immediately. The Knowledge Manager panel in the web UI provides search, edit and delete controls.
 - Management tests cover duplicate safety, fingerprint updates, relationship preservation and relationship cleanup.
+
+
+## Bulk knowledge ingestion
+
+- Send up to 500 knowledge records in one request to `POST /knowledge/bulk`.
+- Optional `links` connect records by their zero-based positions in the submitted `records` array. Each link has `from`, `to` and `relation`.
+- Records are validated and all link indexes checked before any records are added. Duplicate facts are deduplicated through the existing store fingerprint and their provenance is combined.
+- The response reports accepted, newly created and duplicate records, created relationships and verification results.
+- The web UI includes a JSON bulk-import panel. Example:
+
+```json
+{
+  "records": [
+    {"subject":"Earth","predicate":"is","object":"a planet","source":"manual"},
+    {"subject":"Mars","predicate":"is","object":"a planet","source":"manual"}
+  ],
+  "links": [{"from":0,"to":1,"relation":"same solar system"}]
+}
+```
