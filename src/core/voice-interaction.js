@@ -52,6 +52,14 @@ export class VoiceInteraction {
     return { task: "chat", message: text, acknowledgement: "Let me think about that." };
   }
 
+  async #speak(text) {
+    try {
+      return await this.voice.speak({ text });
+    } catch (error) {
+      return { generated: false, error: error.message, mimeType: "audio/wav", audioBase64: "" };
+    }
+  }
+
   async processTranscript({ transcript, sessionId } = {}) {
     const session = this.#session(sessionId);
     if (session.state === "processing") throw new Error("this voice session is already processing a turn");
@@ -77,7 +85,7 @@ export class VoiceInteraction {
       } else {
         responseText = result?.message || result?.answer || "I could not produce a response.";
       }
-      const speech = await this.voice.speak({ text: responseText });
+      const speech = await this.#speak(responseText);
       session.turns++;
       session.state = "idle";
       session.updatedAt = new Date().toISOString();
@@ -96,7 +104,9 @@ export class VoiceInteraction {
   async processAudio({ audioBase64, sessionId } = {}) {
     const recognition = await this.voice.recognize({ audioBase64 });
     if (!recognition.matched) {
-      return { sessionId: sessionId || null, recognized: false, recognition, responseText: "I did not recognize that phrase. Enroll the phrase first, then try again." };
+      const responseText = "I did not recognize that phrase. Please enroll the phrase first, then try again.";
+      const speech = await this.#speak(responseText);
+      return { sessionId: sessionId || null, recognized: false, recognition, responseText, speech };
     }
     const result = await this.processTranscript({ transcript: recognition.text, sessionId });
     return { ...result, recognized: true, recognition };

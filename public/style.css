@@ -35,3 +35,4 @@
 .voice-actions button:nth-child(3){background:#2a6a57;border-color:#3a9c7c}
 .voice-actions button:nth-child(4){background:#482b37;border-color:#9c506b}
 .voice-actions button:disabled{opacity:.45;cursor:not-allowed}
+\n.manual-tools{margin:22px 0 18px;border:1px solid #263450;border-radius:14px;background:#0d1525;overflow:hidden}.manual-tools>summary{cursor:pointer;list-style:none;padding:17px 20px;color:#a9c8ff;font-size:12px;font-weight:700;letter-spacing:.04em}.manual-tools>summary::-webkit-details-marker{display:none}.manual-tools>summary:before{content:'＋';display:inline-block;margin-right:10px;color:#83aaff}.manual-tools[open]>summary:before{content:'－'}.manual-tools[open]>summary{border-bottom:1px solid #263450}.manual-tools>.chat-panel,.manual-tools>.image-panel{margin:16px;border-radius:12px}.manual-tools>.image-panel:last-child{margin-bottom:16px}\n

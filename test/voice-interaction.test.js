@@ -96,3 +96,34 @@ test("voice interaction gives spoken honest response when image training is unav
   assert.match(result.responseText, /training checkpoint/);
   assert.equal(result.speech.text, result.responseText);
 });
+
+test("voice interaction speaks an unrecognized phrase fallback", async () => {
+  const spoken = [];
+  const interaction = new VoiceInteraction({
+    voice: {
+      recognize: async () => ({ matched: false, text: "", reason: "no enrolled phrase" }),
+      speak: async ({ text }) => { spoken.push(text); return { generated: true, audioBase64: "dGVzdA==" }; },
+      status: () => ({})
+    },
+    aiCore: { execute: async () => { throw new Error("must not execute"); }, engines: {} }
+  });
+  const result = await interaction.processAudio({ audioBase64: "audio" });
+  assert.equal(result.recognized, false);
+  assert.match(result.responseText, /did not recognize/i);
+  assert.equal(result.speech.generated, true);
+  assert.equal(spoken.length, 1);
+});
+
+test("voice interaction keeps a completed result when synthesis fails", async () => {
+  const interaction = new VoiceInteraction({
+    voice: { speak: async () => { throw new Error("synthesizer unavailable"); }, status: () => ({}) },
+    aiCore: {
+      engines: { chat: {}, media: { capabilities: () => ({ image: { available: true } }) } },
+      execute: async () => ({ result: { value: 72 } })
+    }
+  });
+  const result = await interaction.processTranscript({ transcript: "calculate 8 * 9" });
+  assert.equal(result.responseText, "The result is 72.");
+  assert.equal(result.speech.generated, false);
+  assert.match(result.speech.error, /unavailable/);
+});
