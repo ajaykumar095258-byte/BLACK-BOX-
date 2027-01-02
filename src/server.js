@@ -18,6 +18,7 @@ import { UnifiedAICore } from "./core/unified-ai-core.js";
 import { RelationshipDiscovery } from "./core/relationship-discovery.js";
 import { ConversationMemory } from "./core/conversation-memory.js";
 import { ConversationMemoryPersistence } from "./core/conversation-memory-persistence.js";
+import { readJson } from "./core/http-input.js";
 
 const store = new KnowledgeStore();
 const persistence = new KnowledgePersistence(process.env.BLACKBOX_DATA || "./data/knowledge.json");
@@ -40,7 +41,7 @@ const imageGenerator = aiCore.engines.imageGenerator;
 const staticFiles = { "/": ["./public/index.html", "text/html; charset=utf-8"], "/app.js": ["./public/app.js", "text/javascript; charset=utf-8"], "/style.css": ["./public/style.css", "text/css; charset=utf-8"] };
 const send = (res, status, data) => { res.writeHead(status, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(data)); };
 
-const server = createServer(async (req, res) => {
+const server = createServer({ requestTimeout: 120000, headersTimeout: 15000, keepAliveTimeout: 5000, maxRequestsPerSocket: 1000 }, async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   try {
     if (req.method === "GET" && staticFiles[url.pathname]) { const [path, type] = staticFiles[url.pathname]; const body = await readFile(path); res.writeHead(200, { "content-type": type }); return res.end(body); }
@@ -182,17 +183,49 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/media/jobs") return send(res, 202, media.createJob(await readJson(req)));
     if (req.method === "GET" && url.pathname.startsWith("/media/jobs/")) { const job = media.get(url.pathname.split("/").at(-1)); return job ? send(res, 200, job) : send(res, 404, { error: "media job not found" }); }
     return send(res, 404, { error: "route not found" });
-  } catch (error) { return send(res, error.code === "ENOENT" ? 404 : 400, { error: error.message }); }
+  } catch (error) {
+    if (res.destroyed || res.writableEnded) return;
+    const status = error.statusCode || (error.code === "ENOENT" ? 404 : 500);
+    if (status >= 500) console.error("BLACKBOX request failed:", error);
+    return send(res, status, { error: status >= 500 ? "internal server error" : error.message });
+  }
 });
 
-async function readJson(req, maxBytes = 100000) {
-  let raw = "";
-  for await (const chunk of req) { raw += chunk; if (raw.length > maxBytes) throw new Error("request body too large"); }
-  try { return JSON.parse(raw || "{}"); } catch { throw new Error("invalid JSON body"); }
-}
 const port = Number(process.env.PORT || 3000);
+if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("PORT must be an integer between 0 and 65535");
+
 await persistence.load(store);
 await chatPersistence.load(chat);
 await memoryPersistence.load(memory);
 await audit.load(auditPath);
+
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log("BLACKBOX received " + signal + "; shutting down gracefully");
+  server.close(async error => {
+    try {
+      await Promise.all([
+        persistence.save(store),
+        chatPersistence.save(chat),
+        memoryPersistence.save(memory),
+        audit.save(auditPath)
+      ]);
+      if (error) throw error;
+      console.log("BLACKBOX shutdown complete");
+      process.exitCode = 0;
+    } catch (saveError) {
+      console.error("BLACKBOX shutdown persistence failed:", saveError);
+      process.exitCode = 1;
+    }
+  });
+  server.closeIdleConnections?.();
+}
+process.once("SIGINT", () => void shutdown("SIGINT"));
+process.once("SIGTERM", () => void shutdown("SIGTERM"));
+server.on("clientError", (error, socket) => {
+  console.warn("BLACKBOX HTTP client error:", error.message);
+  if (socket.writable) socket.end("HTTP/1.1 400 Bad Request\\r\\nConnection: close\\r\\n\\r\\n");
+});
 server.listen(port, process.env.HOST || "127.0.0.1", () => console.log("BLACKBOX runtime listening on :" + port));
