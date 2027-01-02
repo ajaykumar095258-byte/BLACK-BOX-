@@ -280,3 +280,58 @@ importKnowledgeButton.addEventListener("click", async () => {
   } catch (error) { backupStatus.textContent = error.message; }
   finally { importKnowledgeButton.disabled = false; }
 });
+
+
+const knowledgeSearchForm = document.querySelector("#knowledge-search-form");
+const knowledgeQuery = document.querySelector("#knowledge-query");
+const knowledgeRecords = document.querySelector("#knowledge-records");
+const knowledgeStatus = document.querySelector("#knowledge-status");
+
+async function searchKnowledge() {
+  try {
+    const data = await request("/knowledge?q=" + encodeURIComponent(knowledgeQuery.value.trim()) + "&limit=100");
+    knowledgeRecords.replaceChildren();
+    data.records.forEach(record => {
+      const card = document.createElement("article");
+      card.className = "knowledge-record";
+      const details = document.createElement("p");
+      details.textContent = record.subject + " · " + record.predicate + " · " + record.object + "  [" + record.confidence + "]";
+      const actions = document.createElement("div");
+      actions.className = "message-actions";
+      actions.append(actionButton("Edit", "Edit knowledge record", async () => {
+        const subject = window.prompt("Subject:", record.subject);
+        if (subject === null) return;
+        const predicate = window.prompt("Predicate:", record.predicate);
+        if (predicate === null) return;
+        const object = window.prompt("Object:", record.object);
+        if (object === null) return;
+        const confidenceText = window.prompt("Confidence (0 to 1):", String(record.confidence));
+        if (confidenceText === null) return;
+        try {
+          await request("/knowledge/" + encodeURIComponent(record.id), {
+            method: "PATCH", headers: {"content-type":"application/json"},
+            body: JSON.stringify({subject,predicate,object,confidence:Number(confidenceText)})
+          });
+          knowledgeStatus.textContent = "Knowledge record updated";
+          await searchKnowledge();
+        } catch (error) { knowledgeStatus.textContent = error.message; }
+      }));
+      actions.append(actionButton("Delete", "Delete knowledge record", async () => {
+        if (!window.confirm("Delete this knowledge record and its connected relationships?")) return;
+        try {
+          const result = await request("/knowledge/" + encodeURIComponent(record.id), {method:"DELETE"});
+          knowledgeStatus.textContent = "Record deleted · " + result.relationshipsDeleted + " relationships removed";
+          await searchKnowledge();
+        } catch (error) { knowledgeStatus.textContent = error.message; }
+      }));
+      card.append(details, actions);
+      knowledgeRecords.append(card);
+    });
+    knowledgeStatus.textContent = data.count + " knowledge record(s) found";
+  } catch (error) { knowledgeStatus.textContent = error.message; }
+}
+
+knowledgeSearchForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  await searchKnowledge();
+});
