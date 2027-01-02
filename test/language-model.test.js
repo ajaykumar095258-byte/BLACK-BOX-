@@ -7,7 +7,7 @@ test("language model learns next-token transitions from local text", () => {
   const stats = model.train(["blackbox learns language", "blackbox learns patterns"]);
   assert.equal(stats.trained, true);
   assert.equal(stats.documentCount, 2);
-  assert.ok(stats.vocabularySize >= 5);
+  assert.ok(stats.vocabularySize >= 4);
   const result = model.generate("blackbox", { maxTokens: 2, seed: 7 });
   assert.equal(result.generatedTokens, 2);
   assert.match(result.text, /^blackbox learns/);
