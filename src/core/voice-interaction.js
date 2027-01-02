@@ -23,14 +23,32 @@ export class VoiceInteraction {
     const text = String(transcript || "").trim();
     if (!text || text.length > 4000) throw new TypeError("transcript must contain 1 to 4000 characters");
     const lower = text.toLocaleLowerCase();
-    const image = lower.match(/^(?:please\s+)?(?:make|create|generate)\s+(?:an?\s+)?image(?:\s+of)?\s+(.+)$/i)
-      || lower.match(/^(?:image|tasveer|photo)\s+(?:banao|banaye|generate)\s+(.+)$/i);
+    const image = text.match(/^(?:please\s+)?(?:make|create|generate)\s+(?:an?\s+)?image(?:\s+of)?\s+(.+)$/i)
+      || text.match(/^(?:image|tasveer|photo)\s+(?:banao|banaye|generate)\s+(.+)$/i);
     if (image) return { task: "image", prompt: image[1].trim(), acknowledgement: "I am generating your image." };
-    const calculation = text.match(/^(?:calculate|solve|what is)\s+(.+)$/i)
-      || text.match(/^(?:hisab|calculate)\s+(.+)$/i);
-    if (calculation) return { task: "calculate", expression: calculation[1].replace(/\?$/, "").trim(), acknowledgement: "I am calculating that." };
-    const video = lower.match(/^(?:make|create|generate)\s+(?:a\s+)?video(?:\s+of)?\s+(.+)$/i);
+    const video = text.match(/^(?:make|create|generate)\s+(?:a\s+)?video(?:\s+of)?\s+(.+)$/i)
+      || text.match(/^(?:video|clip)\s+(?:banao|banaye)\s+(.+)$/i);
     if (video) return { task: "video", prompt: video[1].trim(), acknowledgement: "I am checking the video engine." };
+    const normalizedMath = lower
+      .replace(/\b(guna|multiply|times)\b/g, "*")
+      .replace(/\b(jodo|plus|add)\b/g, "+")
+      .replace(/\b(ghatao|minus|subtract)\b/g, "-")
+      .replace(/\b(bhaag|divide|divided by)\b/g, "/")
+      .replace(/\b(kitna hota hai|kitna hai)\b/g, "")
+      .replace(/[?।]$/, "").trim();
+    const calculation = text.match(/^(?:calculate|solve|what is|hisab)\s+(.+)$/i)
+      || (/\b(?:kitna hota hai|kitna hai)\b/.test(lower) && normalizedMath.match(/[\d()]+\s*(?:[+\-*/]\s*[\d()]+\s*)+/))
+      || (/\b(?:guna|jodo|ghatao|bhaag)\b/.test(lower) && normalizedMath.match(/[\d()]+\s*(?:[+\-*/]\s*[\d()]+\s*)+/));
+    if (calculation) {
+      const expression = (calculation[1] || normalizedMath).toLocaleLowerCase()
+        .replace(/\b(guna|multiply|times)\b/g, "*")
+        .replace(/\b(jodo|plus|add)\b/g, "+")
+        .replace(/\b(ghatao|minus|subtract)\b/g, "-")
+        .replace(/\b(bhaag|divide|divided by)\b/g, "/")
+        .replace(/\b(kitna hota hai|kitna hai)\b/g, "")
+        .replace(/[?।]$/, "").trim();
+      return { task: "calculate", expression, acknowledgement: "I am calculating that." };
+    }
     return { task: "chat", message: text, acknowledgement: "Let me think about that." };
   }
 
@@ -41,14 +59,19 @@ export class VoiceInteraction {
     session.state = "processing";
     session.updatedAt = new Date().toISOString();
     try {
-      const output = await this.aiCore.execute({ ...plan, sessionId: session.id });
+      let output;
+      if (plan.task === "image" && !this.aiCore.engines.media.capabilities().image.available) {
+        output = { task: "image", result: { available: false, status: "training-required" } };
+      } else {
+        output = await this.aiCore.execute({ ...plan, sessionId: session.id });
+      }
       if (plan.task === "chat" && this.chatPersistence) await this.chatPersistence.save(this.aiCore.engines.chat);
       const result = output.result;
       let responseText;
       if (plan.task === "image") {
-        responseText = result?.imageUrl ? "Your image is ready." : "Image generation did not return an image.";
+        responseText = result?.imageUrl ? "Your image is ready." : "Image generation is not ready yet. The BLACKBOX image engine needs its training checkpoint.";
       } else if (plan.task === "video") {
-        responseText = result?.available ? "Your video task has been accepted." : "The video engine is not available yet.";
+        responseText = result?.available ? "Your video task has been accepted." : "The BLACKBOX video engine is not implemented yet.";
       } else if (plan.task === "calculate") {
         responseText = "The result is " + result.value + ".";
       } else {
