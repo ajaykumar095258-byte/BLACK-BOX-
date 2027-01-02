@@ -18,7 +18,9 @@
     "language:test": "python -m unittest discover -s language-model -p test_model.py",
     "test:e2e": "node scripts/phase6-e2e.mjs",
     "platform:check": "node scripts/platform-smoke.mjs",
-    "package:portable": "node scripts/package.mjs"
+    "package:portable": "node scripts/package.mjs",
+    "voice:test": "python voice-model/test_voice_runtime.py",
+    "voice:status": "python voice-model/voice_runtime.py --help"
   },
   "engines": {
     "node": ">=20"

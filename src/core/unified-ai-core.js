@@ -1,11 +1,11 @@
 const TASKS = new Set(["chat", "reason", "calculate", "image", "video", "status", "memory"]);
 
 export class UnifiedAICore {
-  constructor({ chat, reasoner, media, imageGenerator, knowledgeStore, memory = null }) {
+  constructor({ chat, reasoner, media, imageGenerator, knowledgeStore, memory = null, voice = null }) {
     for (const [name, value] of Object.entries({ chat, reasoner, media, imageGenerator, knowledgeStore })) {
       if (!value) throw new TypeError(name + " engine is required");
     }
-    this.engines = { chat, reasoner, media, imageGenerator, knowledgeStore, memory };
+    this.engines = { chat, reasoner, media, imageGenerator, knowledgeStore, memory, voice };
   }
 
   route(input = {}) {
@@ -19,7 +19,7 @@ export class UnifiedAICore {
   }
 
   status() {
-    const { chat, media, knowledgeStore, memory } = this.engines;
+    const { chat, media, knowledgeStore, memory, voice } = this.engines;
     const languageModel = chat.languageModel;
     return {
       name: "BLACKBOX Unified AI Core",
@@ -35,7 +35,8 @@ export class UnifiedAICore {
         reasoning: { connected: true },
         knowledge: { connected: true, records: knowledgeStore.stats().records },
         memory: memory ? { connected: true, ...memory.stats() } : { connected: false },
-        media: { connected: true, capabilities: media.capabilities() }
+        media: { connected: true, capabilities: media.capabilities() },
+        voice: voice ? voice.status() : { connected: false }
       }
     };
   }

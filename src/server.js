@@ -18,6 +18,8 @@ import { UnifiedAICore } from "./core/unified-ai-core.js";
 import { RelationshipDiscovery } from "./core/relationship-discovery.js";
 import { ConversationMemory } from "./core/conversation-memory.js";
 import { ConversationMemoryPersistence } from "./core/conversation-memory-persistence.js";
+import { VoiceEngine } from "./core/voice-engine.js";
+import { VoiceInteraction } from "./core/voice-interaction.js";
 import { readJson } from "./core/http-input.js";
 
 const store = new KnowledgeStore();
@@ -31,14 +33,16 @@ const languageModel = new LanguageModelClient();
 const memory = new ConversationMemory();
 const memoryPersistence = new ConversationMemoryPersistence(process.env.BLACKBOX_MEMORY_DATA || "./data/memory.json");
 const chat = new ChatEngine(reasoner, languageModel);
-const aiCore = new UnifiedAICore({ chat, reasoner, media: new MediaEngine(), imageGenerator: new ImageGenerator(), knowledgeStore: store, memory });
+const voice = new VoiceEngine();
+const aiCore = new UnifiedAICore({ chat, reasoner, media: new MediaEngine(), imageGenerator: new ImageGenerator(), knowledgeStore: store, memory, voice });
+const voiceInteraction = new VoiceInteraction({ voice, aiCore, chatPersistence });
 const verifier = new KnowledgeVerifier(store);
 const quality = new KnowledgeQualityScorer(store, verifier);
 const sourceReputation = new KnowledgeSourceReputation(store);
 const learning = new LearningIngest(store, verifier);
 const media = aiCore.engines.media;
 const imageGenerator = aiCore.engines.imageGenerator;
-const staticFiles = { "/": ["./public/index.html", "text/html; charset=utf-8"], "/app.js": ["./public/app.js", "text/javascript; charset=utf-8"], "/style.css": ["./public/style.css", "text/css; charset=utf-8"] };
+const staticFiles = { "/": ["./public/index.html", "text/html; charset=utf-8"], "/app.js": ["./public/app.js", "text/javascript; charset=utf-8"], "/style.css": ["./public/style.css", "text/css; charset=utf-8"], "/voice.js": ["./public/voice.js", "text/javascript; charset=utf-8"] };
 const send = (res, status, data) => { res.writeHead(status, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(data)); };
 
 const server = createServer({ requestTimeout: 120000, headersTimeout: 15000, keepAliveTimeout: 5000, maxRequestsPerSocket: 1000 }, async (req, res) => {
@@ -125,6 +129,12 @@ const server = createServer({ requestTimeout: 120000, headersTimeout: 15000, kee
     if (req.method === "GET" && url.pathname === "/verify") return send(res, 200, { records: verifier.inspectAll() });
     if (req.method === "GET" && url.pathname.startsWith("/verify/")) { const record = store.get(url.pathname.split("/").at(-1)); return record ? send(res, 200, verifier.inspect(record)) : send(res, 404, { error: "knowledge record not found" }); }
     if (req.method === "GET" && url.pathname === "/ai/status") return send(res, 200, aiCore.status());
+    if (req.method === "GET" && url.pathname === "/voice/status") return send(res, 200, voiceInteraction.status());
+    if (req.method === "POST" && url.pathname === "/voice/enroll") return send(res, 201, await voice.enroll(await readJson(req, 1500000)));
+    if (req.method === "POST" && url.pathname === "/voice/recognize") return send(res, 200, await voice.recognize(await readJson(req, 1500000)));
+    if (req.method === "POST" && url.pathname === "/voice/turn") return send(res, 200, await voiceInteraction.processTranscript(await readJson(req)));
+    if (req.method === "POST" && url.pathname === "/voice/turn/audio") return send(res, 200, await voiceInteraction.processAudio(await readJson(req, 1500000)));
+    if (req.method === "POST" && url.pathname === "/voice/speak") return send(res, 200, await voice.speak(await readJson(req)));
     if (req.method === "POST" && url.pathname === "/ai/execute") { const output = await aiCore.execute(await readJson(req)); if (output.task === "chat") await chatPersistence.save(chat); if (output.task === "memory" && output.result?.deleted !== false) await memoryPersistence.save(memory); return send(res, 200, output); }
     if (req.method === "POST" && url.pathname === "/chat") { const output = await aiCore.execute({ ...await readJson(req), task: "chat" }); await chatPersistence.save(chat); return send(res, 200, output.result); }
     if (req.method === "POST" && url.pathname === "/chat/stream") {

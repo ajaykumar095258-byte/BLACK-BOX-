@@ -24,7 +24,8 @@ const env = {
   BLACKBOX_AUDIT_DATA: join(dataDir, "audit.json"),
   BLACKBOX_CHAT_DATA: join(dataDir, "chats.json"),
   BLACKBOX_MEMORY_DATA: join(dataDir, "memory.json"),
-  BLACKBOX_IMAGE_OUTPUT: join(dataDir, "generated")
+  BLACKBOX_IMAGE_OUTPUT: join(dataDir, "generated"),
+  BLACKBOX_VOICE_DATA: join(dataDir, "voice-templates.json")
 };
 const child = spawn(process.execPath, ["src/server.js"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
 let logs = "";
@@ -81,6 +82,72 @@ try {
   const calculation = await json("/calculate", { method: "POST", body: JSON.stringify({ expression: "6 * (7 + 1)" }) });
   assert.equal(calculation.value, 48);
 
+  const voiceAsset = await fetch(base + "/voice.js");
+  assert.equal(voiceAsset.status, 200, "voice browser module must be served");
+  const voiceSource = await voiceAsset.text();
+  assert.match(voiceSource, /#voice-talk/);
+  assert.match(voiceSource, /handsFreeLoop/);
+  assert.match(voiceSource, /#voice-start/);
+
+  const sampleRate = 16000;
+  const sampleCount = sampleRate;
+  const wav = Buffer.alloc(44 + sampleCount * 2);
+  wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVE", 8); wav.write("fmt ", 12); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24); wav.writeUInt32LE(sampleRate * 2, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write("data", 36); wav.writeUInt32LE(sampleCount * 2, 40);
+  for (let index = 0; index < sampleCount; index++) {
+    wav.writeInt16LE(Math.round(12000 * Math.sin(2 * Math.PI * 220 * index / sampleRate)), 44 + index * 2);
+  }
+  const audioBase64 = wav.toString("base64");
+  const enrolled = await json("/voice/enroll", {
+    method: "POST",
+    body: JSON.stringify({ phrase: "calculate 6 * 7", audioBase64 })
+  });
+  assert.equal(enrolled.enrolled, true);
+  const recognized = await json("/voice/recognize", {
+    method: "POST",
+    body: JSON.stringify({ audioBase64 })
+  });
+  assert.equal(recognized.matched, true);
+  assert.equal(recognized.text, "calculate 6 * 7");
+  const audioTurn = await json("/voice/turn/audio", {
+    method: "POST",
+    body: JSON.stringify({ audioBase64, sessionId: "phase6-voice-audio-e2e" })
+  });
+  assert.equal(audioTurn.recognized, true);
+  assert.equal(audioTurn.task, "calculate");
+  assert.equal(audioTurn.responseText, "The result is 42.");
+  assert.equal(audioTurn.speech.mimeType, "audio/wav");
+  assert.ok(audioTurn.speech.audioBase64.length > 100);
+
+  const hindiCalculation = await json("/voice/turn", {
+    method: "POST",
+    body: JSON.stringify({ sessionId: "phase6-hindi-voice-e2e", transcript: "8 guna 9 kitna hota hai" })
+  });
+  assert.equal(hindiCalculation.task, "calculate");
+  assert.equal(hindiCalculation.responseText, "The result is 72.");
+  const unavailableImage = await json("/voice/turn", {
+    method: "POST",
+    body: JSON.stringify({ sessionId: "phase6-image-voice-e2e", transcript: "Create an image of a forest" })
+  });
+  assert.match(unavailableImage.responseText, /training checkpoint/);
+  assert.ok(unavailableImage.speech.audioBase64.length > 100);
+
+  const voiceStatus = await json("/voice/status");
+  assert.equal(voiceStatus.interaction, "voice-first");
+  assert.equal(voiceStatus.recognition.unrestrictedSpeechToText, false);
+  const voiceTurn = await json("/voice/turn", {
+    method: "POST",
+    body: JSON.stringify({ sessionId: "phase6-voice-e2e", transcript: "calculate 6 * 7" })
+  });
+  assert.equal(voiceTurn.task, "calculate");
+  assert.equal(voiceTurn.responseText, "The result is 42.");
+  assert.equal(voiceTurn.speech.mimeType, "audio/wav");
+  assert.ok(voiceTurn.speech.audioBase64.length > 100);
+
   for (const item of cases) {
     const chat = await json("/chat", { method: "POST", body: JSON.stringify({ message: item.message }) });
     assert.equal(typeof chat.message, "string");
@@ -134,7 +201,7 @@ try {
   assert.ok(gracefulExit, "BLACKBOX graceful shutdown failed: " + JSON.stringify(exit) + " " + logs);
   const persisted = JSON.parse(await readFile(join(dataDir, "knowledge.json"), "utf8"));
   assert.ok(persisted.records.some(item => item.id === record.id), "knowledge was not persisted on shutdown");
-  console.log("Phase 6 E2E PASS: startup, health, engine status, knowledge, reasoning, calculation, Hindi/English chat, memory lifecycle, 5,000-cycle memory-retention check, concurrent load, export and graceful persistence.");
+  console.log("Phase 6 E2E PASS: startup, health, voice asset delivery, WAV enrollment, local recognition, voice-to-task-to-speech, knowledge, reasoning, calculation, Hindi/English chat, memory lifecycle, 5,000-cycle memory-retention check, concurrent load, export and graceful persistence.");
 } finally {
   if (!stopped && child.exitCode === null) {
     child.kill("SIGTERM");
