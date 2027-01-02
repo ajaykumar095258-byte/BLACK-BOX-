@@ -45,6 +45,24 @@ class TransformerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             tokenizer.encode("unknown!")
 
+    def test_training_rejects_corpus_too_short_for_separate_validation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "short.txt"
+            source.write_text("a" * 30, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "separate training and validation"):
+                train([source], Path(folder) / "model.pt", steps=1,
+                      batch_size=1, context_length=16, width=16, layers=1, heads=2)
+
+    def test_training_rejects_non_positive_learning_rate(self):
+        corpus = "BLACKBOX training validation corpus. " * 10
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "corpus.txt"
+            source.write_text(corpus, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "learning rate must be positive"):
+                train([source], Path(folder) / "model.pt", steps=1,
+                      batch_size=1, context_length=8, width=16, layers=1, heads=2,
+                      learning_rate=0)
+
 
 if __name__ == "__main__":
     unittest.main()
