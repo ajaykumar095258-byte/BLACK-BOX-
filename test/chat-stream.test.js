@@ -49,13 +49,13 @@ test("HTTP chat stream emits incremental token events and a final persisted hist
     assert.equal(response.status, 200);
     assert.match(response.headers.get("content-type"), /text\/event-stream/);
     const stream = await response.text();
-    const events = stream.split("\\n\\n").filter(Boolean);
+    const events = stream.split("\n\n").filter(Boolean);
     const tokenEvents = events.filter(event => event.startsWith("event: token"));
     const doneEvent = events.find(event => event.startsWith("event: done"));
     assert.ok(tokenEvents.length > 1, "response should arrive as multiple token events");
     assert.ok(doneEvent, "stream should finish with a done event");
-    const tokenText = tokenEvents.map(event => JSON.parse(event.split("\\n").find(line => line.startsWith("data: ")).slice(6)).token).join("");
-    const finalData = JSON.parse(doneEvent.split("\\n").find(line => line.startsWith("data: ")).slice(6));
+    const tokenText = tokenEvents.map(event => JSON.parse(event.split("\n").find(line => line.startsWith("data: ")).slice(6)).token).join("");
+    const finalData = JSON.parse(doneEvent.split("\n").find(line => line.startsWith("data: ")).slice(6));
     assert.equal(tokenText, finalData.history.at(-1).content);
     assert.ok(finalData.sessionId);
     const history = await fetch(base + "/chat/" + encodeURIComponent(finalData.sessionId));
@@ -63,7 +63,7 @@ test("HTTP chat stream emits incremental token events and a final persisted hist
     assert.equal((await history.json()).history.at(-1).content, tokenText);
   } finally {
     child.kill("SIGTERM");
-    await new Promise(resolve => child.once("exit", resolve).catch?.(() => {}));
+    await new Promise(resolve => { if (child.exitCode !== null || child.signalCode !== null) resolve(); else child.once("exit", resolve); });
     await rm(directory, { recursive: true, force: true });
   }
 });
