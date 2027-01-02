@@ -38,3 +38,21 @@ test("resolution rejects unknown groups and records outside the group", () => {
   store.add({subject:"B",predicate:"p",object:"three"});
   assert.throws(() => verifier.resolve("A","p","000000000003"),/does not belong/);
 });
+
+test("does not treat configured multi-valued predicates as conflicts", () => {
+  const store = new KnowledgeStore();
+  store.add({subject:"Person",predicate:"speaks",object:"English",source:"a"});
+  store.add({subject:"Person",predicate:"speaks",object:"Hindi",source:"b"});
+  assert.equal(new KnowledgeVerifier(store,{multiValuePredicates:["speaks"]}).conflictGroups().length,0);
+});
+
+test("human resolution provenance does not inflate independent evidence", () => {
+  const store = new KnowledgeStore();
+  const selected = store.add({subject:"Earth",predicate:"shape",object:"round",source:"source-a",confidence:0.8});
+  store.add({subject:"Earth",predicate:"shape",object:"flat",source:"source-b",confidence:0.5});
+  const verifier = new KnowledgeVerifier(store);
+  verifier.resolve("Earth","shape",selected.id);
+  const group = verifier.conflictGroups()[0];
+  const selectedEvidence = group.evidence.find(item => item.id === selected.id);
+  assert.equal(selectedEvidence.independentSources,1);
+});
