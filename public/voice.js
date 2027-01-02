@@ -66,6 +66,8 @@ async function capture({ signal } = {}) {
   const chunks = [];
   let length = 0;
   const started = performance.now();
+  let speechStartedAt = 0;
+  let lastVoiceAt = 0;
   return new Promise((resolve, reject) => {
     let finished = false;
     const cleanup = async () => {
@@ -97,7 +99,17 @@ async function capture({ signal } = {}) {
       if (finished) return;
       const data = new Float32Array(event.inputBuffer.getChannelData(0));
       chunks.push(data); length += data.length;
-      if (performance.now() - started >= 4000) void finish();
+      let energy = 0;
+      for (const sample of data) energy += sample * sample;
+      const rms = Math.sqrt(energy / data.length);
+      const now = performance.now();
+      if (rms > 0.012) {
+        if (!speechStartedAt) speechStartedAt = now;
+        lastVoiceAt = now;
+      }
+      const elapsed = now - started;
+      if (elapsed >= 10000 || (!speechStartedAt && elapsed >= 4000) ||
+          (speechStartedAt && now - speechStartedAt > 350 && now - lastVoiceAt > 650)) void finish();
     };
     source.connect(processor); processor.connect(mute); mute.connect(context.destination);
   });
@@ -169,17 +181,15 @@ async function playSpeech(audioBase64, { interruptible = false } = {}) {
   if (!audioBase64) return;
   const audio = new Audio("data:audio/wav;base64," + audioBase64);
   activeAudio = audio;
+  const ended = new Promise((resolve, reject) => {
+    audio.addEventListener("ended", resolve, { once: true });
+    audio.addEventListener("error", reject, { once: true });
+    audio.addEventListener("pause", resolve, { once: true });
+  });
   try {
     await audio.play();
-    if (interruptible) {
-      await monitorForInterruption(audio);
-    } else {
-      await new Promise((resolve, reject) => {
-        audio.addEventListener("ended", resolve, { once: true });
-        audio.addEventListener("error", reject, { once: true });
-        audio.addEventListener("pause", resolve, { once: true });
-      });
-    }
+    if (interruptible) await monitorForInterruption(audio);
+    else await ended;
   } finally {
     if (!audio.paused) audio.pause();
     if (activeAudio === audio) activeAudio = null;
