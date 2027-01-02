@@ -1,9 +1,13 @@
 const phraseInput = document.querySelector("#voice-phrase");
 const enrollButton = document.querySelector("#voice-enroll");
 const talkButton = document.querySelector("#voice-talk");
+const startButton = document.querySelector("#voice-start");
+const stopButton = document.querySelector("#voice-stop");
 const voiceStatus = document.querySelector("#voice-status");
 const voiceReply = document.querySelector("#voice-reply");
 let busy = false;
+let listening = false;
+let activeAudio = null;
 
 function resample(samples, sourceRate, targetRate) {
   if (sourceRate === targetRate) return samples;
@@ -54,9 +58,10 @@ async function capture() {
   mute.gain.value = 0;
   const chunks = [];
   let length = 0;
-  const captureMs = 2600;
+  const captureMs = 4000;
   const started = performance.now();
   return new Promise((resolve, reject) => {
+    let finished = false;
     const cleanup = async () => {
       processor.onaudioprocess = null;
       source.disconnect(); processor.disconnect(); mute.disconnect();
@@ -64,15 +69,16 @@ async function capture() {
       await context.close();
     };
     processor.onaudioprocess = event => {
+      if (finished) return;
       const data = new Float32Array(event.inputBuffer.getChannelData(0));
       chunks.push(data); length += data.length;
       if (performance.now() - started >= captureMs) {
+        finished = true;
         void cleanup().then(() => {
           const joined = new Float32Array(length);
           let offset = 0;
           for (const chunk of chunks) { joined.set(chunk, offset); offset += chunk.length; }
-          const mono = resample(joined, context.sampleRate, 16000);
-          resolve(encodeWav(mono, 16000));
+          resolve(encodeWav(resample(joined, context.sampleRate, 16000), 16000));
         }).catch(reject);
       }
     };
@@ -91,11 +97,34 @@ async function post(path, payload) {
   return data;
 }
 
+async function playSpeech(audioBase64) {
+  if (!audioBase64) return;
+  activeAudio = new Audio("data:audio/wav;base64," + audioBase64);
+  await new Promise((resolve, reject) => {
+    activeAudio.addEventListener("ended", resolve, { once: true });
+    activeAudio.addEventListener("error", reject, { once: true });
+    activeAudio.play().catch(reject);
+  }).finally(() => { activeAudio = null; });
+}
+
+function setListening(value) {
+  listening = value;
+  startButton.disabled = value;
+  stopButton.disabled = !value;
+  enrollButton.disabled = value;
+  talkButton.disabled = value;
+  if (!value && activeAudio) {
+    activeAudio.pause();
+    activeAudio = null;
+  }
+}
+
 async function runVoiceAction(action) {
-  if (busy) return;
+  if (busy || listening) return;
   busy = true;
   enrollButton.disabled = true;
   talkButton.disabled = true;
+  startButton.disabled = true;
   voiceStatus.textContent = "Microphone active · speak now";
   voiceReply.textContent = "";
   try {
@@ -116,24 +145,54 @@ async function runVoiceAction(action) {
     }
     voiceReply.textContent = result.responseText;
     voiceStatus.textContent = "BLACKBOX completed the " + result.task + " task · turn " + result.turn;
-    if (result.speech?.audioBase64) {
-      const player = new Audio("data:audio/wav;base64," + result.speech.audioBase64);
-      await player.play();
-    }
+    await playSpeech(result.speech?.audioBase64);
   } catch (error) {
     voiceStatus.textContent = error.message;
   } finally {
     busy = false;
-    enrollButton.disabled = false;
-    talkButton.disabled = false;
+    if (!listening) {
+      enrollButton.disabled = false;
+      talkButton.disabled = false;
+      startButton.disabled = false;
+    }
+  }
+}
+
+async function handsFreeLoop() {
+  if (busy || listening) return;
+  setListening(true);
+  voiceStatus.textContent = "Hands-free listening · speak a phrase you enrolled";
+  try {
+    while (listening) {
+      const audioBase64 = await capture();
+      if (!listening) break;
+      const result = await post("/voice/turn/audio", { audioBase64 });
+      if (!result.recognized) {
+        voiceStatus.textContent = result.recognition?.reason || "Listening for an enrolled phrase…";
+        continue;
+      }
+      voiceReply.textContent = result.responseText;
+      voiceStatus.textContent = "BLACKBOX completed the " + result.task + " task";
+      await playSpeech(result.speech?.audioBase64);
+      if (listening) voiceStatus.textContent = "Hands-free listening · speak your next command";
+    }
+  } catch (error) {
+    voiceStatus.textContent = error.message;
+  } finally {
+    setListening(false);
   }
 }
 
 enrollButton.addEventListener("click", () => void runVoiceAction("enroll"));
 talkButton.addEventListener("click", () => void runVoiceAction("talk"));
+startButton.addEventListener("click", () => void handsFreeLoop());
+stopButton.addEventListener("click", () => {
+  setListening(false);
+  voiceStatus.textContent = "Hands-free listening stopped";
+});
 
 fetch("/voice/status").then(response => response.json()).then(data => {
   voiceStatus.textContent = data.recognition?.unrestrictedSpeechToText
     ? "Local voice recognition ready"
-    : "Offline voice command mode · enroll phrases before use";
+    : "Offline enrolled-phrase voice mode · enroll phrases before use";
 }).catch(() => { voiceStatus.textContent = "Voice runtime unavailable"; });
