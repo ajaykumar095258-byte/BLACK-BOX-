@@ -16,7 +16,9 @@
     "language:generate": "python language-model/generate.py",
     "language:evaluate": "python language-model/evaluate.py",
     "language:test": "python -m unittest discover -s language-model -p test_model.py",
-    "test:e2e": "node scripts/phase6-e2e.mjs"
+    "test:e2e": "node scripts/phase6-e2e.mjs",
+    "platform:check": "node scripts/platform-smoke.mjs",
+    "package:portable": "node scripts/package.mjs"
   },
   "engines": {
     "node": ">=20"
