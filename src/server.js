@@ -125,10 +125,10 @@ const server = createServer(async (req, res) => {
       res.flushHeaders?.();
       for (const token of Array.from(result.message)) {
         if (res.destroyed) return;
-        res.write("event: token\\ndata: " + JSON.stringify({ token }) + "\\n\\n");
+        res.write("event: token\ndata: " + JSON.stringify({ token }) + "\n\n");
         await new Promise(resolve => setTimeout(resolve, 8));
       }
-      if (!res.destroyed) res.end("event: done\\ndata: " + JSON.stringify({ sessionId: result.sessionId, history: result.history }) + "\\n\\n");
+      if (!res.destroyed) res.end("event: done\ndata: " + JSON.stringify({ sessionId: result.sessionId, history: result.history }) + "\n\n");
       return;
     }
     if (req.method === "GET" && url.pathname === "/chat") return send(res, 200, { sessions: chat.listSessions() });
