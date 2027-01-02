@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 export class VoiceInteraction {
   constructor({ voice, aiCore, chatPersistence = null }) {
     if (!voice || !aiCore) throw new TypeError("voice and AI core engines are required");
@@ -8,7 +10,7 @@ export class VoiceInteraction {
   }
 
   #session(sessionId) {
-    const id = typeof sessionId === "string" && sessionId.trim() ? sessionId.trim() : crypto.randomUUID();
+    const id = typeof sessionId === "string" && sessionId.trim() ? sessionId.trim() : randomUUID();
     let session = this.sessions.get(id);
     if (!session) {
       session = { id, state: "idle", turns: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
@@ -44,13 +46,9 @@ export class VoiceInteraction {
       const result = output.result;
       let responseText;
       if (plan.task === "image") {
-        responseText = result?.imageUrl
-          ? "Your image is ready."
-          : "Image generation did not return an image.";
+        responseText = result?.imageUrl ? "Your image is ready." : "Image generation did not return an image.";
       } else if (plan.task === "video") {
-        responseText = result?.available
-          ? "Your video task has been accepted."
-          : "The video engine is not available yet.";
+        responseText = result?.available ? "Your video task has been accepted." : "The video engine is not available yet.";
       } else if (plan.task === "calculate") {
         responseText = "The result is " + result.value + ".";
       } else {
@@ -61,15 +59,9 @@ export class VoiceInteraction {
       session.state = "idle";
       session.updatedAt = new Date().toISOString();
       return {
-        sessionId: session.id,
-        transcript,
-        task: plan.task,
-        acknowledgement: plan.acknowledgement,
-        responseText,
-        result,
-        speech,
-        state: session.state,
-        turn: session.turns
+        sessionId: session.id, transcript, task: plan.task,
+        acknowledgement: plan.acknowledgement, responseText, result, speech,
+        state: session.state, turn: session.turns
       };
     } catch (error) {
       session.state = "error";
@@ -89,9 +81,7 @@ export class VoiceInteraction {
 
   status() {
     return {
-      connected: true,
-      interaction: "voice-first",
-      activeSessions: this.sessions.size,
+      connected: true, interaction: "voice-first", activeSessions: this.sessions.size,
       sessions: [...this.sessions.values()].map(({ id, state, turns, updatedAt }) => ({ id, state, turns, updatedAt })),
       recognition: this.voice.status()
     };
