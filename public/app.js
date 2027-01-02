@@ -235,3 +235,48 @@ imageForm.addEventListener("submit", async event => {
     button.disabled = false;
   }
 });
+
+
+const exportKnowledgeButton = document.querySelector("#export-knowledge");
+const importKnowledgeButton = document.querySelector("#import-knowledge");
+const importKnowledgeFile = document.querySelector("#import-knowledge-file");
+const importMode = document.querySelector("#import-mode");
+const backupStatus = document.querySelector("#backup-status");
+
+exportKnowledgeButton.addEventListener("click", async () => {
+  exportKnowledgeButton.disabled = true;
+  backupStatus.textContent = "Preparing knowledge backup…";
+  try {
+    const response = await fetch("/knowledge/export");
+    if (!response.ok) throw new Error("Backup export failed");
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "blackbox-knowledge-backup.json";
+    link.click();
+    URL.revokeObjectURL(url);
+    backupStatus.textContent = "Knowledge backup exported";
+  } catch (error) { backupStatus.textContent = error.message; }
+  finally { exportKnowledgeButton.disabled = false; }
+});
+
+importKnowledgeButton.addEventListener("click", async () => {
+  const file = importKnowledgeFile.files?.[0];
+  if (!file) { backupStatus.textContent = "Choose a JSON backup file first"; return; }
+  if (file.size > 9_500_000) { backupStatus.textContent = "Backup file is too large (maximum 9.5 MB)"; return; }
+  if (importMode.value === "replace" && !window.confirm("Replace all current BLACKBOX knowledge with this backup?")) return;
+  importKnowledgeButton.disabled = true;
+  backupStatus.textContent = "Validating and restoring backup…";
+  try {
+    const parsed = JSON.parse(await file.text());
+    const snapshot = parsed.snapshot || parsed;
+    const result = await request("/knowledge/import", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ snapshot, mode: importMode.value })
+    });
+    backupStatus.textContent = "Backup restored · " + result.records + " records · " + result.relationships + " relationships · " + result.mode;
+  } catch (error) { backupStatus.textContent = error.message; }
+  finally { importKnowledgeButton.disabled = false; }
+});
