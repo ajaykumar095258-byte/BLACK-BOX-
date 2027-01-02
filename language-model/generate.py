@@ -7,7 +7,7 @@ from model import BLACKBOXLanguageTransformer, CharacterTokenizer
 
 def load_checkpoint(path):
     checkpoint = torch.load(path, map_location="cpu", weights_only=True)
-    if checkpoint.get("version") != 1 or checkpoint.get("architecture") != "BLACKBOX-Causal-Transformer-v1":
+    if checkpoint.get("version") not in (1, 2) or checkpoint.get("architecture") != "BLACKBOX-Causal-Transformer-v1":
         raise ValueError("unsupported BLACKBOX language checkpoint")
     tokenizer = CharacterTokenizer.from_state_dict(checkpoint["tokenizer"])
     model = BLACKBOXLanguageTransformer(**checkpoint["model_config"])
