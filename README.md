@@ -104,3 +104,9 @@ The web UI can now delete a selected saved conversation. The session list refres
 - Knowledge search ranks matches using subject, predicate and object relevance, with multi-term coverage and confidence as tie-breakers.
 - Results are deterministic and support pagination through `GET /knowledge?q=...&limit=50&offset=0`.
 - Reasoning retrieval includes explicitly linked records after direct query matches. This is transparent keyword ranking, not semantic embedding search.
+
+- Filter results by `source`, `minConfidence`, `subject`, `predicate` and `object`.
+- Choose deterministic ordering with `sortBy=relevance|confidence|newest|oldest`.
+- Use `related=true` to include explicitly linked records; source and confidence constraints also apply to related results.
+- Example: `GET /knowledge?q=planet&source=science&minConfidence=0.8&sortBy=confidence&limit=25`.
+- The `/reason` and `/reason/explain` endpoints accept an optional `filters` object for evidence-constrained retrieval.
