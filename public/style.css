@@ -13,3 +13,8 @@
 .backup-controls select{border:1px solid #344b72;border-radius:8px;padding:10px;background:#101a2d;color:#a9c5f5}
 .backup-controls button{border:1px solid #344b72;border-radius:8px;padding:10px 13px;background:#182847;color:#d8e5ff;font-weight:650;cursor:pointer}
 .backup-controls button:disabled{opacity:.55;cursor:wait}
+
+
+.knowledge-records{display:grid;gap:10px;margin-top:14px}
+.knowledge-record{padding:12px;border:1px solid var(--line,#263044);border-radius:12px;background:rgba(255,255,255,.025)}
+.knowledge-record p{margin:0 0 10px;overflow-wrap:anywhere;line-height:1.5}
