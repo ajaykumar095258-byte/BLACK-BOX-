@@ -16,7 +16,7 @@ def load_checkpoint(path):
     return model, tokenizer
 
 
-def generate(checkpoint_path, prompt, max_new_tokens=160, temperature=0.8, top_k=40, seed=7):
+def generate(checkpoint_path, prompt, max_new_tokens=160, temperature=0.8, top_k=40, seed=7, continuation_only=False):
     model, tokenizer = load_checkpoint(checkpoint_path)
     encoded = tokenizer.encode(prompt)
     if not encoded:
@@ -24,7 +24,7 @@ def generate(checkpoint_path, prompt, max_new_tokens=160, temperature=0.8, top_k
     torch.manual_seed(seed)
     tokens = torch.tensor([encoded], dtype=torch.long)
     result = model.generate(tokens, max_new_tokens=max_new_tokens, temperature=temperature, top_k=top_k)
-    return tokenizer.decode(result[0].tolist())
+    output = result[0].tolist()\n    return tokenizer.decode(output[len(encoded):] if continuation_only else output)
 
 
 def main():
@@ -34,10 +34,10 @@ def main():
     parser.add_argument("--max-new-tokens", type=int, default=160)
     parser.add_argument("--temperature", type=float, default=0.8)
     parser.add_argument("--top-k", type=int, default=40)
-    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--seed", type=int, default=7)\n    parser.add_argument("--continuation-only", action="store_true")
     args = parser.parse_args()
     print(generate(args.checkpoint, args.prompt, args.max_new_tokens,
-                   args.temperature, args.top_k, args.seed))
+                   args.temperature, args.top_k, args.seed, args.continuation_only))
 
 
 if __name__ == "__main__":
