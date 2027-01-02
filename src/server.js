@@ -33,7 +33,14 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" }); return res.end(body);
     }
     if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { status: "ok", name: "BLACKBOX", version: "0.6.0", stats: { knowledge: store.stats(), chat: chat.stats() } });
-    if (req.method === "GET" && url.pathname === "/knowledge") return send(res, 200, { records: store.search(url.searchParams.get("q") || "") });
+    if (req.method === "GET" && url.pathname === "/knowledge") {
+      const limitValue = url.searchParams.get("limit");
+      const offsetValue = url.searchParams.get("offset");
+      const options = {};
+      if (limitValue !== null) options.limit = Math.min(500, Math.max(0, Number.parseInt(limitValue, 10) || 0));
+      if (offsetValue !== null) options.offset = Math.max(0, Number.parseInt(offsetValue, 10) || 0);
+      return send(res, 200, { records: store.search(url.searchParams.get("q") || "", options) });
+    }
     if (req.method === "GET" && url.pathname === "/knowledge/export") {
       const snapshot = store.snapshot();
       res.writeHead(200, { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="blackbox-knowledge-backup.json"' });
