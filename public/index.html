@@ -19,7 +19,7 @@
     <small>Current recognizer matches phrases you enroll locally; unrestricted speech transcription is not yet available.</small>
   </div>
 </section>
-<section class="chat-panel"><div class="panel-head"><div><h3>BLACKBOX Chat</h3><p>Early runtime · evidence-based responses</p></div><div class="panel-actions"><select id="chat-sessions" aria-label="Saved conversations"><option value="">Recent chats</option></select><button id="clear-chat" class="message-action" type="button">New chat</button><button id="delete-session" class="message-action" type="button">Delete chat</button><span class="pulse"></span></div></div>
+<details class="manual-tools"><summary>Open manual controls · chat, image, and knowledge</summary>\n<section class="chat-panel"><div class="panel-head"><div><h3>BLACKBOX Chat</h3><p>Early runtime · evidence-based responses</p></div><div class="panel-actions"><select id="chat-sessions" aria-label="Saved conversations"><option value="">Recent chats</option></select><button id="clear-chat" class="message-action" type="button">New chat</button><button id="delete-session" class="message-action" type="button">Delete chat</button><span class="pulse"></span></div></div>
 <div id="messages" class="messages" aria-live="polite"><article class="message assistant"><span class="role">BLACKBOX</span><p>System online. Say hello, try a calculation, or ask about knowledge stored in this runtime.</p></article></div>
 <form id="chat-form" class="composer"><input id="message" autocomplete="off" maxlength="4000" placeholder="Message BLACKBOX…" aria-label="Message BLACKBOX"><button type="submit">Send ↗</button></form>
 <div class="panel-foot"><span id="status">Local runtime · No external AI API</span><span>ENTER TO SEND</span></div></section>
@@ -57,6 +57,6 @@
   <div id="conflicts-list" class="knowledge-records"></div>
   <p id="conflicts-status" class="image-status">Scan stored knowledge for conflicting facts.</p>
 </section>
-<footer><span>BLACKBOX ENGINE</span><span>VERSION 0.6.0 · EXPERIMENTAL BUILD</span></footer>
+</details>\n<footer><span>BLACKBOX ENGINE</span><span>VERSION 0.6.0 · EXPERIMENTAL BUILD</span></footer>
 </main><script type="module" src="/app.js"></script><script type="module" src="/voice.js"></script>
 </body></html>
