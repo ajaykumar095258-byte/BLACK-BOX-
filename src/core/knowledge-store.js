@@ -8,13 +8,15 @@ export class KnowledgeStore {
   #edges = new Map();
   #nextId = 1;
 
-  add({ subject, predicate, object, source = "user", confidence = 1 } = {}) {
+  add({ subject, predicate, object, source = "user", confidence = 1, evidence = [] } = {}) {
     subject = normalize(subject);
     predicate = normalize(predicate);
     object = normalize(object);
     source = normalize(source) || "unknown";
     if (!subject || !predicate || !object) throw new TypeError("subject, predicate and object are required");
     if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) throw new RangeError("confidence must be between 0 and 1");
+    if (!Array.isArray(evidence)) throw new TypeError("evidence must be an array");
+    const normalizedEvidence = evidence.map(item => this.#normalizeEvidence(item));
     const fingerprint = digest([subject, predicate, object].map(x => x.toLocaleLowerCase()).join("\0"));
     const existing = this.#fingerprints.get(fingerprint);
     if (existing) {
@@ -24,10 +26,44 @@ export class KnowledgeStore {
       return { ...structuredClone(record), duplicate: true };
     }
     const id = String(this.#nextId++).padStart(12, "0");
-    const record = { id, subject, predicate, object, source, sources: [source], confidence, createdAt: new Date().toISOString() };
+    const record = { id, subject, predicate, object, source, sources: [source], confidence, evidence: normalizedEvidence, createdAt: new Date().toISOString() };
     this.#records.set(id, record);
     this.#fingerprints.set(fingerprint, id);
     return { ...structuredClone(record), duplicate: false };
+  }
+
+  #normalizeEvidence(item = {}) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new TypeError("evidence item must be an object");
+    const source = normalize(item.source);
+    const type = normalize(item.type || "user-provided");
+    const confidence = item.confidence ?? 0.5;
+    const url = item.url === undefined || item.url === null || item.url === "" ? null : String(item.url).trim();
+    const notes = normalize(item.notes || "");
+    if (!source) throw new TypeError("evidence source is required");
+    if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) throw new RangeError("evidence confidence must be between 0 and 1");
+    if (url) {
+      let parsed;
+      try { parsed = new URL(url); } catch { throw new TypeError("evidence URL must be a valid HTTP(S) URL"); }
+      if (!["http:", "https:"].includes(parsed.protocol)) throw new TypeError("evidence URL must use HTTP or HTTPS");
+    }
+    return { id: digest([source, type, url || "", notes].join("\\0")).slice(0, 20), source, type, url, confidence, notes, addedAt: new Date().toISOString() };
+  }
+
+  addEvidence(id, item) {
+    const record = this.#records.get(String(id));
+    if (!record) return null;
+    const evidence = this.#normalizeEvidence(item);
+    record.evidence ||= [];
+    const existing = record.evidence.find(entry => entry.id === evidence.id);
+    if (existing) return { ...structuredClone(existing), duplicate: true };
+    record.evidence.push(evidence);
+    if (!record.sources.includes(evidence.source)) record.sources.push(evidence.source);
+    return { ...structuredClone(evidence), duplicate: false };
+  }
+
+  evidence(id) {
+    const record = this.#records.get(String(id));
+    return record ? structuredClone(record.evidence || []) : null;
   }
 
   get(id) {
@@ -129,7 +165,7 @@ export class KnowledgeStore {
     const collision = this.#fingerprints.get(fp(next));
     if (collision && collision !== id) throw new Error("update would create a duplicate knowledge record");
     const sources = [...new Set([...(current.sources || [current.source]), source])];
-    const updated = { ...current, subject, predicate, object, source, sources, confidence, updatedAt: new Date().toISOString() };
+    const updated = { ...current, evidence: current.evidence || [], subject, predicate, object, source, sources, confidence, updatedAt: new Date().toISOString() };
     this.#fingerprints.delete(fp(current));
     this.#fingerprints.set(fp(updated), id);
     this.#records.set(id, updated);
@@ -176,7 +212,7 @@ export class KnowledgeStore {
       if (!item || typeof item.id !== "string" || idMap.has(item.id)) throw new Error("invalid or duplicate knowledge record ID");
       const sources = Array.isArray(item.sources) && item.sources.length ? item.sources : [item.source || "unknown"];
       let added;
-      for (const source of sources) added = this.add({ subject: item.subject, predicate: item.predicate, object: item.object, source, confidence: item.confidence });
+      for (const source of sources) added = this.add({ subject: item.subject, predicate: item.predicate, object: item.object, source, confidence: item.confidence, evidence: item.evidence || [] });
       idMap.set(item.id, added.id);
     }
     for (const edge of snapshot.edges) {
