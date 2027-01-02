@@ -1,0 +1,50 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from model import BLACKBOXLanguageTransformer, CharacterTokenizer
+from train import train
+from generate import generate, load_checkpoint
+
+
+class TransformerTests(unittest.TestCase):
+    def test_causal_transformer_shapes_and_context_guard(self):
+        import torch
+        model = BLACKBOXLanguageTransformer(vocab_size=12, context_length=8, width=16, layers=2, heads=4)
+        output = model(torch.randint(0, 12, (2, 6)))
+        self.assertEqual(tuple(output.shape), (2, 6, 12))
+        with self.assertRaises(ValueError):
+            model(torch.randint(0, 12, (1, 9)))
+
+    def test_tokenizer_round_trip_for_hindi_and_english(self):
+        text = "BLACKBOX सीखता है\nhello world!"
+        tokenizer = CharacterTokenizer.train(text)
+        self.assertEqual(tokenizer.decode(tokenizer.encode(text)), text)
+        restored = CharacterTokenizer.from_state_dict(tokenizer.state_dict())
+        self.assertEqual(restored.decode(restored.encode(text)), text)
+
+    def test_training_checkpoint_and_inference(self):
+        corpus = ("BLACKBOX language learning. यह भाषा सीखने का परीक्षण है. " * 80)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "corpus.txt"
+            checkpoint = root / "model.pt"
+            source.write_text(corpus, encoding="utf-8")
+            result = train([source], checkpoint, steps=3, batch_size=2,
+                           context_length=16, width=16, layers=1, heads=2)
+            self.assertTrue(checkpoint.exists())
+            self.assertEqual(result["steps"], 3)
+            model, tokenizer = load_checkpoint(checkpoint)
+            self.assertGreater(len(tokenizer.characters), 10)
+            output = generate(checkpoint, "BLACKBOX", max_new_tokens=5, seed=4)
+            self.assertTrue(output.startswith("BLACKBOX"))
+            self.assertGreater(len(output), len("BLACKBOX"))
+
+    def test_tokenizer_rejects_unknown_characters(self):
+        tokenizer = CharacterTokenizer.train("known")
+        with self.assertRaises(ValueError):
+            tokenizer.encode("unknown!")
+
+
+if __name__ == "__main__":
+    unittest.main()
