@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from model import BLACKBOXLanguageTransformer, CharacterTokenizer
-from train import train
+from train import load_corpus, train
 from generate import generate, load_checkpoint
 from evaluate import evaluate
 
@@ -53,6 +53,14 @@ class TransformerTests(unittest.TestCase):
             self.assertGreater(metrics["tokens"], 0)
             self.assertGreater(metrics["loss"], 0)
             self.assertGreaterEqual(metrics["perplexity"], 1)
+
+    def test_multiple_corpus_files_are_separated_by_real_newlines(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            first, second = root / "a.txt", root / "b.txt"
+            first.write_text("first document", encoding="utf-8")
+            second.write_text("second document", encoding="utf-8")
+            self.assertEqual(load_corpus([first, second]), "first document\\nsecond document")
 
     def test_tokenizer_rejects_unknown_characters(self):
         tokenizer = CharacterTokenizer.train("known")
