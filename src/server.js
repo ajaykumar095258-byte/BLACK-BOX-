@@ -76,7 +76,7 @@ const server = createServer(async (req, res) => {
       await audit.save(auditPath);
       return send(res, 200, { imported: true, ...result });
     }
-    if (req.method === "PATCH" && /^\\/knowledge\\/[^/]+$/.test(url.pathname)) {
+    if (req.method === "PATCH" && /^\/knowledge\/[^/]+$/.test(url.pathname)) {
       const id = decodeURIComponent(url.pathname.split("/").at(-1));
       const record = store.update(id, await readJson(req));
       if (!record) return send(res, 404, { error: "knowledge record not found" });
@@ -85,7 +85,7 @@ const server = createServer(async (req, res) => {
       await audit.save(auditPath);
       return send(res, 200, record);
     }
-    if (req.method === "DELETE" && /^\\/knowledge\\/[^/]+$/.test(url.pathname)) {
+    if (req.method === "DELETE" && /^\/knowledge\/[^/]+$/.test(url.pathname)) {
       const id = decodeURIComponent(url.pathname.split("/").at(-1));
       const result = store.delete(id);
       if (!result) return send(res, 404, { error: "knowledge record not found" });
