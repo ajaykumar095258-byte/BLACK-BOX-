@@ -7,6 +7,7 @@ import { KnowledgeAuditLog } from "./core/audit-log.js";
 import { KnowledgePersistence } from "./core/persistence.js";
 import { ChatSessionPersistence } from "./core/chat-persistence.js";
 import { KnowledgeVerifier } from "./core/knowledge-verifier.js";
+import { KnowledgeQualityScorer } from "./core/knowledge-quality.js";
 import { LearningIngest } from "./core/learning-ingest.js";
 import { MediaEngine } from "./core/media-engine.js";
 import { ImageGenerator } from "./core/image-generator.js";
@@ -21,6 +22,7 @@ const chatPersistence = new ChatSessionPersistence(process.env.BLACKBOX_CHAT_DAT
 const reasoner = new Reasoner(store);
 const chat = new ChatEngine(reasoner);
 const verifier = new KnowledgeVerifier(store);
+const quality = new KnowledgeQualityScorer(store, verifier);
 const sourceReputation = new KnowledgeSourceReputation(store);
 const learning = new LearningIngest(store, verifier);
 const media = new MediaEngine();
@@ -38,6 +40,8 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" }); return res.end(body);
     }
     if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { status: "ok", name: "BLACKBOX", version: "0.6.0", stats: { knowledge: store.stats(), chat: chat.stats() } });
+    if (req.method === "GET" && url.pathname === "/knowledge/quality") return send(res, 200, { summary: quality.summary(), records: quality.inspectAll() });
+    if (req.method === "GET" && url.pathname.startsWith("/knowledge/") && url.pathname.endsWith("/quality")) { const id = decodeURIComponent(url.pathname.split("/")[2]); const record = store.get(id); return record ? send(res, 200, quality.inspect(record)) : send(res, 404, { error: "knowledge record not found" }); }
     if (req.method === "GET" && url.pathname === "/knowledge/sources") return send(res, 200, { sources: sourceReputation.list() });
     if (req.method === "GET" && url.pathname.startsWith("/knowledge/sources/") && url.pathname.endsWith("/reputation")) { const source = decodeURIComponent(url.pathname.slice("/knowledge/sources/".length, -"/reputation".length)); const reputation = sourceReputation.get(source); return reputation ? send(res, 200, reputation) : send(res, 404, { error: "knowledge source not found" }); }
     if (req.method === "GET" && url.pathname === "/knowledge") {
