@@ -51,3 +51,15 @@ test("chat leaves follow-up wording unchanged when there is no known active topi
   const result = chat.reply({ message: "what about its population?" });
   assert.match(result.message, /verified knowledge stored/);
 });
+
+test("chat retains the last evidence-backed topic across an unrelated turn", () => {
+  const store = new KnowledgeStore();
+  store.add({ subject: "Delhi", predicate: "is the capital of", object: "India", source: "reference", confidence: 0.9 });
+  store.add({ subject: "Delhi", predicate: "has a population recorded as", object: "a value in the census", source: "reference", confidence: 0.8 });
+  const chat = new ChatEngine(new Reasoner(store));
+  const first = chat.reply({ message: "Tell me about Delhi" });
+  chat.reply({ sessionId: first.sessionId, message: "Tell me about an unknown topic" });
+  const followUp = chat.reply({ sessionId: first.sessionId, message: "what about its population?" });
+  assert.match(followUp.message, /Delhi/);
+  assert.match(followUp.message, /population/i);
+});
