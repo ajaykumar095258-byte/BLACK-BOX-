@@ -79,6 +79,14 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/knowledge") { const record = store.add(await readJson(req)); await persistence.save(store); return send(res, 201, record); }
     if (req.method === "POST" && url.pathname === "/knowledge/bulk") { const body = await readJson(req, 1000000); const result = learning.bulk(body.records, body.links || []); await persistence.save(store); return send(res, 201, result); }
     if (req.method === "POST" && url.pathname === "/learn") { const result = learning.ingest((await readJson(req)).records); await persistence.save(store); return send(res, 201, result); }
+    if (req.method === "GET" && url.pathname === "/knowledge/conflicts") return send(res, 200, { conflicts: verifier.conflictGroups() });
+    if (req.method === "POST" && url.pathname === "/knowledge/conflicts/resolve") {
+      const body = await readJson(req);
+      if (typeof body.subject !== "string" || typeof body.predicate !== "string" || typeof body.recordId !== "string") return send(res, 400, { error: "subject, predicate and recordId are required" });
+      const result = verifier.resolve(body.subject, body.predicate, body.recordId);
+      await persistence.save(store);
+      return send(res, 200, result);
+    }
     if (req.method === "GET" && url.pathname === "/verify") return send(res, 200, { records: verifier.inspectAll() });
     if (req.method === "GET" && url.pathname.startsWith("/verify/")) { const record = store.get(url.pathname.split("/").at(-1)); return record ? send(res, 200, verifier.inspect(record)) : send(res, 404, { error: "knowledge record not found" }); }
     if (req.method === "POST" && url.pathname === "/chat") { const result = chat.reply(await readJson(req)); await chatPersistence.save(chat); return send(res, 200, result); }
