@@ -35,3 +35,25 @@ test("chat sessions survive a runtime restart and can be deleted persistently", 
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("restored chat keeps its evidence-backed topic for follow-up questions", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "blackbox-context-"));
+  const filePath = join(directory, "chats.json");
+  try {
+    const store = new KnowledgeStore();
+    store.add({ subject: "Delhi", predicate: "is the capital of", object: "India", source: "reference", confidence: 0.9 });
+    store.add({ subject: "Delhi", predicate: "has a population recorded as", object: "a value in the census", source: "reference", confidence: 0.8 });
+    const createChat = () => new ChatEngine(new Reasoner(store));
+    const firstRuntime = createChat();
+    const first = firstRuntime.reply({ message: "Tell me about Delhi" });
+    await new ChatSessionPersistence(filePath).save(firstRuntime);
+
+    const restartedRuntime = createChat();
+    await new ChatSessionPersistence(filePath).load(restartedRuntime);
+    const followUp = restartedRuntime.reply({ sessionId: first.sessionId, message: "what about its population?" });
+    assert.match(followUp.message, /Delhi/);
+    assert.match(followUp.message, /population/i);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
