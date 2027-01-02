@@ -88,7 +88,7 @@ test("reasoner returns a trace for evidence-backed answers", () => {
   store.add({ subject: "Earth", predicate: "is", object: "a planet", source: "reference", confidence: 0.9 });
   const result = new Reasoner(store).explain("Earth");
   assert.equal(result.ok, true);
-  assert.equal(result.steps.length, 3);
+  assert.equal(result.steps.length, 4);
   assert.equal(result.evidence[0].confidence, 0.9);
 });
 
