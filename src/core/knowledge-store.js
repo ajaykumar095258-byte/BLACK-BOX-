@@ -99,7 +99,10 @@ export class KnowledgeStore {
         const relatedId = edge.from === record.id ? edge.to : edge.from;
         if (seen.has(relatedId)) continue;
         const related = this.get(relatedId);
-        if (related && related.confidence >= (options.minConfidence ?? 0)) {
+        const sourceMatches = !options.source || related?.sources.some(item => item.toLocaleLowerCase() === normalize(options.source).toLocaleLowerCase());
+        const fieldMatches = [["subject", options.subject], ["predicate", options.predicate], ["object", options.object]]
+          .every(([field, value]) => value === undefined || value === null || value === "" || related?.[field].toLocaleLowerCase().includes(normalize(value).toLocaleLowerCase()));
+        if (related && related.confidence >= (options.minConfidence ?? 0) && sourceMatches && fieldMatches) {
           result.push(related);
           seen.add(relatedId);
         }
