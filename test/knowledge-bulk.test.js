@@ -36,3 +36,13 @@ test("bulk limits record and relationship counts", () => {
   assert.throws(()=>ingest.bulk(Array.from({length:501},()=>({subject:"x",predicate:"y",object:"z",source:"test"}))),/between 1 and 500/);
   assert.equal(store.stats().records,0);
 });
+
+test("bulk evidence validation rejects invalid entries before any records are added", () => {
+  const store = new KnowledgeStore();
+  const ingest = new LearningIngest(store, new KnowledgeVerifier(store));
+  assert.throws(() => ingest.bulk([
+    { subject: "A", predicate: "is", object: "valid", source: "test" },
+    { subject: "B", predicate: "is", object: "invalid", source: "test", evidence: [{ source: "bad", url: "javascript:alert(1)" }] }
+  ]), /HTTP or HTTPS/);
+  assert.equal(store.stats().records, 0);
+});
