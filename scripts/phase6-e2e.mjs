@@ -84,7 +84,10 @@ try {
 
   const voiceAsset = await fetch(base + "/voice.js");
   assert.equal(voiceAsset.status, 200, "voice browser module must be served");
-  assert.match(await voiceAsset.text(), /#voice-talk/);
+  const voiceSource = await voiceAsset.text();
+  assert.match(voiceSource, /#voice-talk/);
+  assert.match(voiceSource, /handsFreeLoop/);
+  assert.match(voiceSource, /#voice-start/);
 
   const sampleRate = 16000;
   const sampleCount = sampleRate;
@@ -119,6 +122,19 @@ try {
   assert.equal(audioTurn.responseText, "The result is 42.");
   assert.equal(audioTurn.speech.mimeType, "audio/wav");
   assert.ok(audioTurn.speech.audioBase64.length > 100);
+
+  const hindiCalculation = await json("/voice/turn", {
+    method: "POST",
+    body: JSON.stringify({ sessionId: "phase6-hindi-voice-e2e", transcript: "8 guna 9 kitna hota hai" })
+  });
+  assert.equal(hindiCalculation.task, "calculate");
+  assert.equal(hindiCalculation.responseText, "The result is 72.");
+  const unavailableImage = await json("/voice/turn", {
+    method: "POST",
+    body: JSON.stringify({ sessionId: "phase6-image-voice-e2e", transcript: "Create an image of a forest" })
+  });
+  assert.match(unavailableImage.responseText, /training checkpoint/);
+  assert.ok(unavailableImage.speech.audioBase64.length > 100);
 
   const voiceStatus = await json("/voice/status");
   assert.equal(voiceStatus.interaction, "voice-first");
