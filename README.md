@@ -146,3 +146,8 @@ The web UI can now delete a selected saved conversation. The session list refres
 - Evidence is displayed with confidence, independent source count, recency and a transparent heuristic score. The score is a review aid, not proof of truth.
 - `POST /knowledge/conflicts/resolve` records a human-selected fact under the `human-conflict-resolution` provenance source. Competing records are preserved; no alternative is silently deleted.
 - The web UI provides a conflict scan and explicit per-record resolution action.
+
+
+## Knowledge audit history
+
+BLACKBOX stores an append-only audit log separately from the knowledge snapshot at `data/knowledge-audit.json` (override with `BLACKBOX_AUDIT_DATA`). Knowledge create/update/delete, learning and bulk imports, backup imports, and conflict resolutions record timestamped events with affected record IDs and concise operation summaries. Existing knowledge backups remain version 1 and need no migration. Read recent events with `GET /knowledge/audit`; filter by `recordId` or `action`, and read one record's events with `GET /knowledge/:id/history`. Audit events are validated when loaded and are not editable through the HTTP API.
