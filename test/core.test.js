@@ -35,3 +35,29 @@ test("reasoner honors confidence filters and keeps unsupported questions unanswe
   assert.equal(reasoner.answer("Mars", { minConfidence: 0.8 }).ok, false);
   assert.equal(reasoner.answer("Jupiter", { minConfidence: 0.2 }).ok, false);
 });
+
+test("reasoner performs bounded multi-hop inference over explicitly linked facts", () => {
+  const store = new KnowledgeStore();
+  const first = store.add({ subject: "Delhi", predicate: "is capital of", object: "India", source: "reference", confidence: 0.9 });
+  const second = store.add({ subject: "India", predicate: "is in", object: "Asia", source: "atlas", confidence: 0.85 });
+  const third = store.add({ subject: "Asia", predicate: "contains", object: "many countries", source: "atlas", confidence: 0.8 });
+  store.link(first.id, second.id, "entity bridge");
+  store.link(second.id, third.id, "entity bridge");
+  const reasoner = new Reasoner(store);
+  const oneHop = reasoner.infer("Delhi", { maxHops: 1 });
+  assert.equal(oneHop.inferenceCount, 1);
+  assert.equal(oneHop.inferences[0].record.id, second.id);
+  const twoHops = reasoner.infer("Delhi", { maxHops: 2 });
+  assert.equal(twoHops.inferenceCount, 2);
+  assert.deepEqual(twoHops.inferences[1].path, [first.id, second.id, third.id]);
+  assert.throws(() => reasoner.infer("Delhi", { maxHops: 5 }), /maxHops/);
+});
+
+test("multi-hop inference respects confidence and source filters", () => {
+  const store = new KnowledgeStore();
+  const start = store.add({ subject: "A", predicate: "links", object: "B", source: "base", confidence: 0.9 });
+  const next = store.add({ subject: "B", predicate: "links", object: "C", source: "other", confidence: 0.4 });
+  store.link(start.id, next.id, "connected");
+  const result = new Reasoner(store).infer("A", { maxHops: 2, minConfidence: 0.8, source: "base" });
+  assert.equal(result.inferenceCount, 0);
+});
