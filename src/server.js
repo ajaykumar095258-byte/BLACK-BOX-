@@ -42,7 +42,7 @@ const sourceReputation = new KnowledgeSourceReputation(store);
 const learning = new LearningIngest(store, verifier);
 const media = aiCore.engines.media;
 const imageGenerator = aiCore.engines.imageGenerator;
-const staticFiles = { "/": ["./public/index.html", "text/html; charset=utf-8"], "/app.js": ["./public/app.js", "text/javascript; charset=utf-8"], "/style.css": ["./public/style.css", "text/css; charset=utf-8"] };
+const staticFiles = { "/": ["./public/index.html", "text/html; charset=utf-8"], "/app.js": ["./public/app.js", "text/javascript; charset=utf-8"], "/style.css": ["./public/style.css", "text/css; charset=utf-8"], "/voice.js": ["./public/voice.js", "text/javascript; charset=utf-8"] };
 const send = (res, status, data) => { res.writeHead(status, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(data)); };
 
 const server = createServer({ requestTimeout: 120000, headersTimeout: 15000, keepAliveTimeout: 5000, maxRequestsPerSocket: 1000 }, async (req, res) => {
