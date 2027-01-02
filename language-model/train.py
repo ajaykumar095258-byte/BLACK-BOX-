@@ -30,16 +30,18 @@ def train(paths, output, steps=1000, batch_size=32, context_length=128,
           width=128, layers=4, heads=4, learning_rate=3e-4, seed=7):
     if steps < 1 or batch_size < 1 or context_length < 2:
         raise ValueError("steps and batch size must be positive; context length at least 2")
+    if learning_rate <= 0:
+        raise ValueError("learning rate must be positive")
     random.seed(seed)
     torch.manual_seed(seed)
     torch.set_num_threads(1)
     text = load_corpus(paths)
     tokenizer = CharacterTokenizer.train(text)
     data = torch.tensor(tokenizer.encode(text), dtype=torch.long)
-    if len(data) <= context_length + 1:
-        raise ValueError("corpus must be longer than context_length + 1")
-    split = max(context_length + 1, int(len(data) * 0.9))
-    split = min(split, len(data) - 1)
+    if len(data) < 2 * (context_length + 1):
+        raise ValueError("corpus must contain at least 2 * (context_length + 1) characters for separate training and validation")
+    split = int(len(data) * 0.9)
+    split = max(context_length + 1, min(split, len(data) - context_length - 1))
     train_data, validation_data = data[:split], data[split:]
     model = BLACKBOXLanguageTransformer(len(tokenizer.characters), context_length, width, layers, heads)
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=0.01)
@@ -47,8 +49,7 @@ def train(paths, output, steps=1000, batch_size=32, context_length=128,
     def batch(source):
         max_start = len(source) - context_length - 1
         if max_start < 0:
-            source = train_data
-            max_start = len(source) - context_length - 1
+            raise ValueError("batch source is too short for the configured context length")
         starts = torch.randint(max_start + 1, (batch_size,))
         x = torch.stack([source[i:i + context_length] for i in starts])
         y = torch.stack([source[i + 1:i + context_length + 1] for i in starts])
