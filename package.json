@@ -15,7 +15,8 @@
     "language:train": "python language-model/train.py",
     "language:generate": "python language-model/generate.py",
     "language:evaluate": "python language-model/evaluate.py",
-    "language:test": "python -m unittest discover -s language-model -p test_model.py"
+    "language:test": "python -m unittest discover -s language-model -p test_model.py",
+    "test:e2e": "node scripts/phase6-e2e.mjs"
   },
   "engines": {
     "node": ">=20"
