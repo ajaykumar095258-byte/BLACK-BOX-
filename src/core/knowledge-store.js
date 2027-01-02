@@ -16,9 +16,50 @@ export class KnowledgeStore {
     return { ...structuredClone(record), duplicate: false };
   }
   get(id) { const record = this.#records.get(String(id)); return record ? structuredClone(record) : null; }
-  search(query = "") {
+  search(query = "", { limit = Infinity, offset = 0 } = {}) {
     const q = normalize(query).toLocaleLowerCase();
-    return [...this.#records.values()].filter(r => !q || [r.subject, r.predicate, r.object].some(v => v.toLocaleLowerCase().includes(q))).map(r => structuredClone(r));
+    const tokens = [...new Set(q.match(/[\\p{L}\\p{N}]+/gu) || [])];
+    const start = Number.isInteger(offset) && offset > 0 ? offset : 0;
+    const max = limit === Infinity ? Infinity : Math.max(0, Number.isInteger(limit) ? limit : 0);
+    if (!tokens.length) return [...this.#records.values()].slice(start, start + max).map(r => structuredClone(r));
+    const ranked = [];
+    for (const record of this.#records.values()) {
+      const fields = [
+        { value: record.subject.toLocaleLowerCase(), weight: 5 },
+        { value: record.predicate.toLocaleLowerCase(), weight: 3 },
+        { value: record.object.toLocaleLowerCase(), weight: 2 }
+      ];
+      let score = 0;
+      let matched = 0;
+      for (const token of tokens) {
+        let tokenScore = 0;
+        for (const field of fields) {
+          if (field.value.includes(token)) tokenScore = Math.max(tokenScore, field.weight * (field.value === token ? 2 : 1));
+        }
+        if (tokenScore) { matched++; score += tokenScore; }
+      }
+      if (!matched) continue;
+      score += matched / tokens.length * 4;
+      if (q.length > 2 && [record.subject, record.predicate, record.object].some(v => v.toLocaleLowerCase().includes(q))) score += 8;
+      ranked.push({ record, score });
+    }
+    ranked.sort((a, b) => b.score - a.score || b.record.confidence - a.record.confidence || a.record.id.localeCompare(b.record.id));
+    return ranked.slice(start, start + max).map(({ record }) => structuredClone(record));
+  }
+  searchRelated(query = "", { limit = 10 } = {}) {
+    const direct = this.search(query);
+    const result = [...direct];
+    const seen = new Set(direct.map(record => record.id));
+    for (const record of direct) {
+      for (const edge of this.related(record.id)) {
+        const relatedId = edge.from === record.id ? edge.to : edge.from;
+        if (seen.has(relatedId)) continue;
+        const related = this.get(relatedId);
+        if (related) { result.push(related); seen.add(relatedId); }
+        if (result.length >= limit) return result.slice(0, limit);
+      }
+    }
+    return result.slice(0, limit);
   }
   link(from, to, relation = "related") {
     from = String(from); to = String(to); relation = normalize(relation);
