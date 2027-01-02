@@ -151,3 +151,8 @@ The web UI can now delete a selected saved conversation. The session list refres
 ## Knowledge audit history
 
 BLACKBOX stores an append-only audit log separately from the knowledge snapshot at `data/knowledge-audit.json` (override with `BLACKBOX_AUDIT_DATA`). Knowledge create/update/delete, learning and bulk imports, backup imports, and conflict resolutions record timestamped events with affected record IDs and concise operation summaries. Existing knowledge backups remain version 1 and need no migration. Read recent events with `GET /knowledge/audit`; filter by `recordId` or `action`, and read one record's events with `GET /knowledge/:id/history`. Audit events are validated when loaded and are not editable through the HTTP API.
+
+
+## Knowledge evidence sources
+
+Knowledge records can carry structured evidence entries with a source name, evidence type, optional HTTP(S) reference URL, a 0–1 reliability estimate, and notes. Add an entry with `POST /knowledge/:id/evidence`, read entries with `GET /knowledge/:id/evidence`, or include an `evidence` array when creating a record with `POST /knowledge`. Evidence is stored in the existing knowledge snapshot, so normal backup/export and import preserve it; old version-1 snapshots without evidence remain supported. Verification responses expose `evidenceCount`, average `evidenceReliability`, and the evidence entries. URLs are recorded only; BLACKBOX does not automatically fetch or trust external pages. Reliability values are recorded estimates, not independently verified truth scores.
