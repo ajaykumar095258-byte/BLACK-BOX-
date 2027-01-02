@@ -4,6 +4,7 @@ const input = document.querySelector("#message");
 const status = document.querySelector("#status");
 const clearButton = document.querySelector("#clear-chat");
 const sessionsSelect = document.querySelector("#chat-sessions");
+const deleteSessionButton = document.querySelector("#delete-session");
 let sessionId = null;
 
 function actionButton(label, title, handler) {
@@ -74,6 +75,7 @@ async function updateMessage(index, content) {
       method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ content })
     });
     renderHistory(data.history);
+    await loadSessions();
     status.textContent = "Message updated · answer regenerated";
   } catch (error) { status.textContent = error.message; }
 }
@@ -82,6 +84,7 @@ async function removeMessage(index) {
   try {
     const data = await request("/chat/" + encodeURIComponent(sessionId) + "/" + index, { method: "DELETE" });
     renderHistory(data.history);
+    await loadSessions();
     status.textContent = "Message deleted";
   } catch (error) { status.textContent = error.message; }
 }
@@ -90,6 +93,7 @@ async function regenerateAnswer() {
   try {
     const data = await request("/chat/" + encodeURIComponent(sessionId) + "/regenerate", { method: "POST" });
     renderHistory(data.history);
+    await loadSessions();
     status.textContent = "Latest answer regenerated";
   } catch (error) { status.textContent = error.message; }
 }
@@ -112,6 +116,27 @@ async function loadSessions() {
     sessionsSelect.value = selected || "";
   } catch (error) { status.textContent = error.message; }
 }
+
+deleteSessionButton.addEventListener("click", async () => {
+  if (!sessionId) { status.textContent = "Select a saved conversation first"; return; }
+  if (!window.confirm("Delete this saved conversation permanently?")) return;
+  const deleting = sessionId;
+  try {
+    await request("/chat/" + encodeURIComponent(deleting), { method: "DELETE" });
+    sessionId = null;
+    localStorage.removeItem("blackbox.sessionId");
+    messages.replaceChildren();
+    await loadSessions();
+    const first = sessionsSelect.options[1];
+    if (first) {
+      sessionId = first.value;
+      sessionsSelect.value = sessionId;
+      localStorage.setItem("blackbox.sessionId", sessionId);
+      await refreshHistory();
+    }
+    status.textContent = "Conversation deleted";
+  } catch (error) { status.textContent = error.message; }
+});
 
 sessionsSelect.addEventListener("change", async () => {
   if (!sessionsSelect.value) return;
@@ -169,6 +194,7 @@ form.addEventListener("submit", async event => {
     });
     sessionId = data.sessionId;
     renderHistory(data.history);
+    await loadSessions();
     status.textContent = "Local runtime · Session " + sessionId.slice(0, 8);
   } catch (error) {
     status.textContent = error.message;
