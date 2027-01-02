@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -13,7 +13,8 @@ export class VoiceEngine {
     python = process.env.BLACKBOX_PYTHON || "python",
     storePath = process.env.BLACKBOX_VOICE_DATA || "./data/voice-templates.json",
     runner = runFile,
-    tempRoot = tmpdir()
+    tempRoot = tmpdir(),
+    asrCheckpoint = process.env.BLACKBOX_ASR_CHECKPOINT || ""
   } = {}) {
     if (typeof python !== "string" || !python) throw new TypeError("python executable is required");
     if (typeof storePath !== "string" || !storePath) throw new TypeError("voice store path is required");
@@ -22,6 +23,7 @@ export class VoiceEngine {
     this.storePath = storePath;
     this.runner = runner;
     this.tempRoot = tempRoot;
+    this.asrCheckpoint = asrCheckpoint;
   }
 
   #audio(value) {
@@ -65,10 +67,23 @@ export class VoiceEngine {
     ]));
   }
 
-  recognize({ audioBase64 } = {}) {
-    return this.#withAudio(audioBase64, audioPath => this.#run([
-      "recognize", "--audio", audioPath, "--store", this.storePath
-    ]));
+  async recognize({ audioBase64 } = {}) {
+    return this.#withAudio(audioBase64, async audioPath => {
+      if (this.asrCheckpoint) {
+        try {
+          await access(this.asrCheckpoint);
+          const { stdout = "" } = await this.runner(this.python, [
+            "voice-model/asr_ctc.py", "recognize", "--audio", audioPath,
+            "--checkpoint", this.asrCheckpoint
+          ], { timeout: 120000, maxBuffer: 1024 * 1024, windowsHide: true });
+          const result = JSON.parse(String(stdout).trim());
+          return { ...result, matched: Boolean(result.recognized), mode: "trained-ctc-asr" };
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+        }
+      }
+      return this.#run(["recognize", "--audio", audioPath, "--store", this.storePath]);
+    });
   }
 
   async speak({ text } = {}) {
@@ -89,8 +104,9 @@ export class VoiceEngine {
   status() {
     return {
       connected: true,
-      mode: "offline-enrolled-phrase-recognition",
-      unrestrictedSpeechToText: false,
+      mode: this.asrCheckpoint ? "trained-ctc-with-enrolled-phrase-fallback" : "offline-enrolled-phrase-recognition",
+      unrestrictedSpeechToText: Boolean(this.asrCheckpoint),
+      asrCheckpoint: this.asrCheckpoint || null,
       synthesis: "experimental-formant",
       storePath: this.storePath
     };
