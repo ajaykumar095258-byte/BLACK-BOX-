@@ -119,7 +119,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname.startsWith("/verify/")) { const record = store.get(url.pathname.split("/").at(-1)); return record ? send(res, 200, verifier.inspect(record)) : send(res, 404, { error: "knowledge record not found" }); }
     if (req.method === "POST" && url.pathname === "/chat") { const result = await chat.replyWithModel(await readJson(req)); await chatPersistence.save(chat); return send(res, 200, result); }
     if (req.method === "POST" && url.pathname === "/chat/stream") {
-      const result = chat.reply(await readJson(req));
+      const result = await chat.replyWithModel(await readJson(req));
       await chatPersistence.save(chat);
       res.writeHead(200, {
         "content-type": "text/event-stream; charset=utf-8",
