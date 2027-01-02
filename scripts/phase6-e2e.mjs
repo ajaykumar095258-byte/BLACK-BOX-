@@ -81,6 +81,18 @@ try {
   const calculation = await json("/calculate", { method: "POST", body: JSON.stringify({ expression: "6 * (7 + 1)" }) });
   assert.equal(calculation.value, 48);
 
+  const voiceStatus = await json("/voice/status");
+  assert.equal(voiceStatus.interaction, "voice-first");
+  assert.equal(voiceStatus.recognition.unrestrictedSpeechToText, false);
+  const voiceTurn = await json("/voice/turn", {
+    method: "POST",
+    body: JSON.stringify({ sessionId: "phase6-voice-e2e", transcript: "calculate 6 * 7" })
+  });
+  assert.equal(voiceTurn.task, "calculate");
+  assert.equal(voiceTurn.responseText, "The result is 42.");
+  assert.equal(voiceTurn.speech.mimeType, "audio/wav");
+  assert.ok(voiceTurn.speech.audioBase64.length > 100);
+
   for (const item of cases) {
     const chat = await json("/chat", { method: "POST", body: JSON.stringify({ message: item.message }) });
     assert.equal(typeof chat.message, "string");
