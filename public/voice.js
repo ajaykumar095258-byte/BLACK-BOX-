@@ -103,6 +103,7 @@ async function playSpeech(audioBase64) {
   await new Promise((resolve, reject) => {
     activeAudio.addEventListener("ended", resolve, { once: true });
     activeAudio.addEventListener("error", reject, { once: true });
+    activeAudio.addEventListener("pause", () => { if (!listening) resolve(); }, { once: true });
     activeAudio.play().catch(reject);
   }).finally(() => { activeAudio = null; });
 }
