@@ -61,6 +61,20 @@ const server = createServer(async (req, res) => {
       await persistence.save(store);
       return send(res, 200, { imported: true, ...result });
     }
+    if (req.method === "PATCH" && /^\\/knowledge\\/[^/]+$/.test(url.pathname)) {
+      const id = decodeURIComponent(url.pathname.split("/").at(-1));
+      const record = store.update(id, await readJson(req));
+      if (!record) return send(res, 404, { error: "knowledge record not found" });
+      await persistence.save(store);
+      return send(res, 200, record);
+    }
+    if (req.method === "DELETE" && /^\\/knowledge\\/[^/]+$/.test(url.pathname)) {
+      const id = decodeURIComponent(url.pathname.split("/").at(-1));
+      const result = store.delete(id);
+      if (!result) return send(res, 404, { error: "knowledge record not found" });
+      await persistence.save(store);
+      return send(res, 200, { deleted: true, ...result });
+    }
     if (req.method === "GET" && url.pathname.startsWith("/knowledge/")) { const record = store.get(url.pathname.split("/").at(-1)); return record ? send(res, 200, record) : send(res, 404, { error: "knowledge record not found" }); }
     if (req.method === "POST" && url.pathname === "/knowledge") { const record = store.add(await readJson(req)); await persistence.save(store); return send(res, 201, record); }
     if (req.method === "POST" && url.pathname === "/learn") { const result = learning.ingest((await readJson(req)).records); await persistence.save(store); return send(res, 201, result); }
