@@ -42,6 +42,7 @@ class TransformerTests(unittest.TestCase):
             self.assertEqual(resumed["total_steps"], 5)
             saved = __import__("torch").load(checkpoint, map_location="cpu", weights_only=True)
             self.assertIn("optimizer_state", saved)
+            self.assertIn("torch_rng_state", saved["training"])
             model, tokenizer = load_checkpoint(checkpoint)
             self.assertGreater(len(tokenizer.characters), 10)
             output = generate(checkpoint, "BLACKBOX", max_new_tokens=5, seed=4)
