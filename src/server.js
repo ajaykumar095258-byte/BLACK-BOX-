@@ -113,6 +113,24 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/verify") return send(res, 200, { records: verifier.inspectAll() });
     if (req.method === "GET" && url.pathname.startsWith("/verify/")) { const record = store.get(url.pathname.split("/").at(-1)); return record ? send(res, 200, verifier.inspect(record)) : send(res, 404, { error: "knowledge record not found" }); }
     if (req.method === "POST" && url.pathname === "/chat") { const result = chat.reply(await readJson(req)); await chatPersistence.save(chat); return send(res, 200, result); }
+    if (req.method === "POST" && url.pathname === "/chat/stream") {
+      const result = chat.reply(await readJson(req));
+      await chatPersistence.save(chat);
+      res.writeHead(200, {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+        "connection": "keep-alive",
+        "x-accel-buffering": "no"
+      });
+      res.flushHeaders?.();
+      for (const token of Array.from(result.message)) {
+        if (res.destroyed) return;
+        res.write("event: token\\ndata: " + JSON.stringify({ token }) + "\\n\\n");
+        await new Promise(resolve => setTimeout(resolve, 8));
+      }
+      if (!res.destroyed) res.end("event: done\\ndata: " + JSON.stringify({ sessionId: result.sessionId, history: result.history }) + "\\n\\n");
+      return;
+    }
     if (req.method === "GET" && url.pathname === "/chat") return send(res, 200, { sessions: chat.listSessions() });
     if (req.method === "GET" && url.pathname.startsWith("/chat/")) { const history = chat.history(decodeURIComponent(url.pathname.split("/").at(-1))); return history ? send(res, 200, history) : send(res, 404, { error: "chat session not found" }); }
     if (req.method === "PATCH" && url.pathname.split("/").length === 4 && url.pathname.split("/")[1] === "chat" && url.pathname.split("/")[3] !== "" && Number.isInteger(Number(url.pathname.split("/")[3]))) {
