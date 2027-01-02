@@ -356,3 +356,42 @@ bulkKnowledgeSubmit.addEventListener("click", async () => {
   } catch (error) { bulkKnowledgeStatus.textContent = error.message; }
   finally { bulkKnowledgeSubmit.disabled = false; }
 });
+
+
+const conflictsRefresh = document.querySelector("#conflicts-refresh");
+const conflictsList = document.querySelector("#conflicts-list");
+const conflictsStatus = document.querySelector("#conflicts-status");
+async function loadConflicts() {
+  conflictsRefresh.disabled = true;
+  conflictsStatus.textContent = "Comparing evidence…";
+  conflictsList.replaceChildren();
+  try {
+    const data = await request("/knowledge/conflicts");
+    if (!data.conflicts.length) conflictsStatus.textContent = "No conflicting facts found";
+    for (const group of data.conflicts) {
+      const card = document.createElement("article");
+      card.className = "knowledge-record";
+      const heading = document.createElement("p");
+      heading.textContent = group.subject + " · " + group.predicate + " · " + group.status;
+      card.append(heading);
+      for (const item of group.evidence) {
+        const row = document.createElement("p");
+        row.textContent = item.object + " · confidence " + item.confidence + " · " + item.independentSources + " source(s) · evidence score " + item.evidenceScore + (item.resolved ? " · selected" : "");
+        const choose = actionButton("Accept this fact", "Record a human resolution while preserving alternatives", async () => {
+          if (!window.confirm("Record this fact as the human-selected resolution? Other facts will be preserved.")) return;
+          try {
+            const result = await request("/knowledge/conflicts/resolve", {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({subject:group.subject,predicate:group.predicate,recordId:item.id})});
+            conflictsStatus.textContent = "Resolution recorded · " + result.selectedObject + " · alternatives preserved: " + result.alternativesPreserved;
+            await loadConflicts();
+          } catch (error) { conflictsStatus.textContent = error.message; }
+        });
+        row.append(document.createTextNode(" "), choose);
+        card.append(row);
+      }
+      conflictsList.append(card);
+    }
+    if (data.conflicts.length) conflictsStatus.textContent = data.conflicts.length + " conflict group(s) found";
+  } catch (error) { conflictsStatus.textContent = error.message; }
+  finally { conflictsRefresh.disabled = false; }
+}
+conflictsRefresh.addEventListener("click", loadConflicts);
