@@ -16,6 +16,7 @@ import { ChatEngine } from "./core/chat-engine.js";
 import { LanguageModelClient } from "./core/language-model-client.js";
 import { UnifiedAICore } from "./core/unified-ai-core.js";
 import { RelationshipDiscovery } from "./core/relationship-discovery.js";
+import { ConversationMemory } from "./core/conversation-memory.js";
 
 const store = new KnowledgeStore();
 const persistence = new KnowledgePersistence(process.env.BLACKBOX_DATA || "./data/knowledge.json");
@@ -25,8 +26,9 @@ const chatPersistence = new ChatSessionPersistence(process.env.BLACKBOX_CHAT_DAT
 const reasoner = new Reasoner(store);
 const relationshipDiscovery = new RelationshipDiscovery(store);
 const languageModel = new LanguageModelClient();
+const memory = new ConversationMemory();
 const chat = new ChatEngine(reasoner, languageModel);
-const aiCore = new UnifiedAICore({ chat, reasoner, media: new MediaEngine(), imageGenerator: new ImageGenerator(), knowledgeStore: store });
+const aiCore = new UnifiedAICore({ chat, reasoner, media: new MediaEngine(), imageGenerator: new ImageGenerator(), knowledgeStore: store, memory });
 const verifier = new KnowledgeVerifier(store);
 const quality = new KnowledgeQualityScorer(store, verifier);
 const sourceReputation = new KnowledgeSourceReputation(store);
