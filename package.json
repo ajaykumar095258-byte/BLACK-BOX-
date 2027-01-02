@@ -11,7 +11,12 @@
     "check": "node --check src/server.js && node --test",
     "image:train": "python image-model/train.py",
     "image:generate": "python image-model/generate.py",
-    "image:test": "python image-model/smoke_test.py"
+    "image:test": "python image-model/smoke_test.py",
+    "language:train": "python language-model/train.py",
+    "language:generate": "python language-model/generate.py",
+    "language:test": "python -m unittest discover -s language-model -p test_model.py"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }
