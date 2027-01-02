@@ -17,7 +17,7 @@ function wavBase64() {
 test("voice engine validates audio and phrase input before execution", async () => {
   const voice = new VoiceEngine({ runner: async () => ({ stdout: "{}" }) });
   await assert.rejects(voice.enroll({ audioBase64: "not-a-wav", phrase: "hello" }), /valid WAV/);
-  await assert.rejects(voice.enroll({ audioBase64: wavBase64(), phrase: "" }), /phrase/);
+  assert.throws(() => voice.enroll({ audioBase64: wavBase64(), phrase: "" }), /phrase/);
   await assert.rejects(voice.speak({ text: "" }), /text/);
 });
 
