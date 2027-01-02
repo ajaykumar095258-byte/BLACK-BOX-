@@ -256,6 +256,7 @@ async function runVoiceAction(action) {
 
 async function handsFreeLoop() {
   if (busy || listening) return;
+  let sessionId = null;
   setListening(true);
   voiceStatus.textContent = "Hands-free listening · speak a phrase you enrolled";
   try {
@@ -264,14 +265,15 @@ async function handsFreeLoop() {
       const audioBase64 = await capture({ signal: captureController.signal });
       captureController = null;
       if (!listening) break;
-      const result = await post("/voice/turn/audio", { audioBase64 });
+      const result = await post("/voice/turn/audio", { audioBase64, sessionId });
+      sessionId = result.sessionId || sessionId;
       if (!result.recognized) {
         voiceStatus.textContent = "Listening · " + (result.recognition?.reason || "waiting for an enrolled phrase");
         continue;
       }
       voiceReply.textContent = result.responseText;
       voiceStatus.textContent = "BLACKBOX completed the " + result.task + " task";
-      await playSpeech(result.speech?.audioBase64);
+      await playSpeech(result.speech?.audioBase64, { interruptible: true });
       if (listening) voiceStatus.textContent = "Hands-free listening · speak your next command";
     }
   } catch (error) {
