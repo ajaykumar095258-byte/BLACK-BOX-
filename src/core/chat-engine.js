@@ -5,13 +5,13 @@ export class ChatEngine {
   constructor(reasoner) { this.reasoner = reasoner; }
 
   #resolveContext(text, priorMessages = []) {
-    const followUp = /^(?:and\\b|also\\b|what about\\b|how about\\b|what is its\\b|what are its\\b|where is it\\b|when did it\\b|why is it\\b|tell me more\\b|explain more\\b|more about\\b)/i.test(text.trim());
+    const followUp = /^(?:and\b|also\b|what about\b|how about\b|what is its\b|what are its\b|where is it\b|when did it\b|why is it\b|tell me more\b|explain more\b|more about\b)/i.test(text.trim());
     if (!followUp) return text;
     const previousAssistant = [...priorMessages].reverse().find(item => item.role === "assistant");
-    const topic = previousAssistant?.content.match(/^(.+?)\\s+—/m)?.[1]?.trim();
+    const topic = previousAssistant?.content.match(/^(.+?)\s+—/m)?.[1]?.trim();
     if (!topic || topic.length > 100) return text;
     if (/^(?:tell me more|explain more|more about)/i.test(text.trim())) return topic;
-    return topic + " " + text.trim().replace(/^(?:and\\s+|also\\s+|what about\\s+|how about\\s+|what is its\\s+|what are its\\s+|where is it\\s+|when did it\\s+|why is it\\s+)/i, "");
+    return topic + " " + text.trim().replace(/^(?:and\s+|also\s+|what about\s+|how about\s+|what is its\s+|what are its\s+|where is it\s+|when did it\s+|why is it\s+)/i, "");
   }
 
   #composeResponse(text, priorMessages = []) {
