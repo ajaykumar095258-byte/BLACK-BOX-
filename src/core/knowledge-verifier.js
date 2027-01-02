@@ -1,5 +1,5 @@
 export class KnowledgeVerifier {
-  constructor(store) { this.store = store; }
+  constructor(store, { multiValuePredicates = [] } = {}) { this.store = store; this.multiValuePredicates = new Set(multiValuePredicates.map(value => String(value).trim().toLocaleLowerCase())); }
 
   conflictGroups() {
     const groups = new Map();
@@ -10,11 +10,12 @@ export class KnowledgeVerifier {
     }
     return [...groups.values()]
       .filter(records => new Set(records.map(record => record.object.toLocaleLowerCase())).size > 1)
+      .filter(records => !this.multiValuePredicates.has(records[0].predicate.toLocaleLowerCase()))
       .map(records => {
         const evidence = records.map(record => ({
           ...record,
-          independentSources: new Set(record.sources || [record.source]).size,
-          evidenceScore: Number((record.confidence * 0.7 + Math.min(1, new Set(record.sources || [record.source]).size / 4) * 0.3).toFixed(3)),
+          independentSources: new Set((record.sources || [record.source]).filter(source => source !== "human-conflict-resolution")).size,
+          evidenceScore: Number((record.confidence * 0.7 + Math.min(1, new Set((record.sources || [record.source]).filter(source => source !== "human-conflict-resolution")).size / 4) * 0.3).toFixed(3)),
           resolved: (record.sources || []).includes("human-conflict-resolution")
         })).sort((a, b) => b.evidenceScore - a.evidenceScore || b.createdAt.localeCompare(a.createdAt));
         return { subject: records[0].subject, predicate: records[0].predicate, status: evidence.some(item => item.resolved) ? "resolution-recorded" : "unresolved", evidence };
