@@ -14,6 +14,7 @@
     "image:test": "python image-model/smoke_test.py",
     "language:train": "python language-model/train.py",
     "language:generate": "python language-model/generate.py",
+    "language:evaluate": "python language-model/evaluate.py",
     "language:test": "python -m unittest discover -s language-model -p test_model.py"
   },
   "engines": {
