@@ -13,6 +13,7 @@ import { MediaEngine } from "./core/media-engine.js";
 import { ImageGenerator } from "./core/image-generator.js";
 import { Reasoner } from "./core/reasoner.js";
 import { ChatEngine } from "./core/chat-engine.js";
+import { RelationshipDiscovery } from "./core/relationship-discovery.js";
 
 const store = new KnowledgeStore();
 const persistence = new KnowledgePersistence(process.env.BLACKBOX_DATA || "./data/knowledge.json");
@@ -20,6 +21,7 @@ const audit = new KnowledgeAuditLog();
 const auditPath = process.env.BLACKBOX_AUDIT_DATA || "./data/knowledge-audit.json";
 const chatPersistence = new ChatSessionPersistence(process.env.BLACKBOX_CHAT_DATA || "./data/chats.json");
 const reasoner = new Reasoner(store);
+const relationshipDiscovery = new RelationshipDiscovery(store);
 const chat = new ChatEngine(reasoner);
 const verifier = new KnowledgeVerifier(store);
 const quality = new KnowledgeQualityScorer(store, verifier);
@@ -40,6 +42,7 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" }); return res.end(body);
     }
     if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { status: "ok", name: "BLACKBOX", version: "0.6.0", stats: { knowledge: store.stats(), chat: chat.stats() } });
+    if (req.method === "GET" && url.pathname === "/knowledge/relationship-candidates") { const limit = Math.min(500, Math.max(0, Number.parseInt(url.searchParams.get("limit") || "100", 10) || 0)); return send(res, 200, relationshipDiscovery.discover({ limit })); }
     if (req.method === "GET" && url.pathname === "/knowledge/quality") return send(res, 200, { summary: quality.summary(), records: quality.inspectAll() });
     if (req.method === "GET" && url.pathname.startsWith("/knowledge/") && url.pathname.endsWith("/quality")) { const id = decodeURIComponent(url.pathname.split("/")[2]); const record = store.get(id); return record ? send(res, 200, quality.inspect(record)) : send(res, 404, { error: "knowledge record not found" }); }
     if (req.method === "GET" && url.pathname === "/knowledge/sources") return send(res, 200, { sources: sourceReputation.list() });
