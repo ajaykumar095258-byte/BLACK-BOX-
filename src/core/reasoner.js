@@ -1,5 +1,5 @@
 const STOP_WORDS = new Set(["a","an","the","is","are","was","were","be","been","being","what","which","who","whom","whose","where","when","why","how","does","do","did","can","could","would","should","tell","me","about","please","explain","describe","of","to","for","in","on","at","and","or","with","from","it","its"]);
-const queryTerms = query => (query.toLocaleLowerCase().match(/[\\p{L}\\p{N}]+/gu) || []).filter(term => !STOP_WORDS.has(term));
+const queryTerms = query => (query.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(term => !STOP_WORDS.has(term));
 
 const relevance = (record, terms, original) => {
   const fields = [
@@ -40,7 +40,7 @@ export class Reasoner {
     const seen = new Set();
     const best = [];
     for (const item of ranked) {
-      const key = [item.record.subject, item.record.predicate, item.record.object].map(value => value.toLocaleLowerCase()).join("\\0");
+      const key = [item.record.subject, item.record.predicate, item.record.object].map(value => value.toLocaleLowerCase()).join("\0");
       if (seen.has(key)) continue;
       seen.add(key);
       best.push(item.record);
@@ -49,7 +49,7 @@ export class Reasoner {
     if (!best.length) return { ok: false, answer: "I don't have a verified knowledge record for that yet.", evidence: [], confidence: 0 };
     return {
       ok: true,
-      answer: best.map(record => [record.subject, record.predicate, record.object].join(" — ")).join("\\n"),
+      answer: best.map(record => [record.subject, record.predicate, record.object].join(" — ")).join("\n"),
       evidence: best.map(({ id, source, sources, confidence, evidence }) => ({ id, source, sources, confidence, evidenceCount: (evidence || []).length })),
       confidence: Number((best.reduce((sum, record) => sum + record.confidence, 0) / best.length).toFixed(3))
     };
@@ -65,13 +65,13 @@ export class Reasoner {
   }
   calculate(expression) {
     if (typeof expression !== "string" || expression.length > 200) throw new TypeError("invalid expression");
-    const tokens = expression.match(/\\d+(?:\\.\\d+)?|[()+*/-]/g) ?? [];
-    if (tokens.join("") !== expression.replace(/\\s+/g, "")) throw new Error("unsupported characters in expression");
+    const tokens = expression.match(/\d+(?:\.\d+)?|[()+*/-]/g) ?? [];
+    if (tokens.join("") !== expression.replace(/\s+/g, "")) throw new Error("unsupported characters in expression");
     let i = 0;
     const primary = () => {
       const token = tokens[i++];
       if (token === "(") { const value = addSub(); if (tokens[i++] !== ")") throw new Error("missing closing parenthesis"); return value; }
-      if (token === undefined || !/^\\d/.test(token)) throw new Error("number expected");
+      if (token === undefined || !/^\d/.test(token)) throw new Error("number expected");
       return Number(token);
     };
     const mulDiv = () => { let value = primary(); while (tokens[i] === "*" || tokens[i] === "/") { const op = tokens[i++], rhs = primary(); if (op === "/" && rhs === 0) throw new Error("division by zero"); value = op === "*" ? value * rhs : value / rhs; } return value; };
