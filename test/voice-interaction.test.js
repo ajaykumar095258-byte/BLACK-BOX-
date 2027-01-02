@@ -46,6 +46,9 @@ test("voice planner routes image, calculation, video and ordinary conversation",
   assert.equal(interaction.plan("calculate 8 * 9").task, "calculate");
   assert.equal(interaction.plan("make a video of a river").task, "video");
   assert.equal(interaction.plan("Tell me about rivers").task, "chat");
+  assert.deepEqual(interaction.plan("8 guna 9 kitna hota hai"), { task: "calculate", expression: "8 * 9", acknowledgement: "I am calculating that." });
+  assert.equal(interaction.plan("tasveer banao ek jungle").task, "image");
+  assert.equal(interaction.plan("video banao samundar").task, "video");
 });
 
 test("voice turn executes through unified core and returns spoken response", async () => {
@@ -74,4 +77,22 @@ test("voice status reports voice-first interaction and recognition limitations",
   });
   assert.equal(interaction.status().interaction, "voice-first");
   assert.equal(interaction.status().recognition.unrestrictedSpeechToText, false);
+});
+
+test("voice interaction gives spoken honest response when image training is unavailable", async () => {
+  let executed = false;
+  const interaction = new VoiceInteraction({
+    voice: { status: () => ({}), speak: async ({ text }) => ({ text, audioBase64: "d2F2" }) },
+    aiCore: {
+      engines: {
+        media: { capabilities: () => ({ image: { available: false } }) },
+        chat: {}
+      },
+      execute: async () => { executed = true; return { result: {} }; }
+    }
+  });
+  const result = await interaction.processTranscript({ transcript: "Create an image of a forest" });
+  assert.equal(executed, false);
+  assert.match(result.responseText, /training checkpoint/);
+  assert.equal(result.speech.text, result.responseText);
 });
