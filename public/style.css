@@ -18,3 +18,16 @@
 .knowledge-records{display:grid;gap:10px;margin-top:14px}
 .knowledge-record{padding:12px;border:1px solid var(--line,#263044);border-radius:12px;background:rgba(255,255,255,.025)}
 .knowledge-record p{margin:0 0 10px;overflow-wrap:anywhere;line-height:1.5}
+
+.voice-panel{border:1px solid #35547e;border-radius:18px;background:radial-gradient(ellipse at 50% 0%,#1d3b65,#0c1424 65%);box-shadow:0 24px 80px #0006;overflow:hidden;margin-bottom:18px}
+.voice-console{padding:20px 22px;display:grid;gap:12px}
+.voice-console label{font-size:11px;letter-spacing:.08em;color:#9bbcff;text-transform:uppercase}
+.voice-console input{width:100%;background:#091120;border:1px solid #344d78;border-radius:10px;padding:13px;color:#fff;font:inherit;outline:none}
+.voice-console input:focus{border-color:#83aaff}
+.voice-actions{display:flex;gap:10px;flex-wrap:wrap}
+.voice-actions button{border:1px solid #5d80b8;border-radius:10px;padding:13px 17px;background:#1a3155;color:#e7f0ff;font-weight:700;cursor:pointer}
+.voice-actions button:last-child{background:#91b7ff;color:#081326;border-color:#91b7ff}
+.voice-actions button:disabled{opacity:.55;cursor:wait}
+#voice-status{margin:0;color:#9fc2ff;font-size:12px}
+#voice-reply{margin:0;color:#e7efff;font-size:14px;line-height:1.6;min-height:20px}
+.voice-console small{color:#8290ad;line-height:1.5}
