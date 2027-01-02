@@ -20,11 +20,18 @@ export class UnifiedAICore {
 
   status() {
     const { chat, reasoner, media, knowledgeStore } = this.engines;
+    const languageModel = chat.languageModel;
     return {
       name: "BLACKBOX Unified AI Core",
       version: 1,
       engines: {
-        chat: { connected: true, localLanguageModel: Boolean(chat.languageModel?.enabled) },
+        chat: {
+          connected: true,
+          localLanguageModel: Boolean(languageModel?.enabled),
+          languageRuntime: typeof languageModel?.status === "function"
+            ? languageModel.status()
+            : { enabled: Boolean(languageModel?.enabled) }
+        },
         reasoning: { connected: true },
         knowledge: { connected: true, records: knowledgeStore.stats().records },
         media: { connected: true, capabilities: media.capabilities() }
