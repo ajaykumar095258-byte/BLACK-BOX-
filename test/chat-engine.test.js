@@ -33,3 +33,21 @@ test("chat lists saved sessions with a useful preview", () => {
   assert.equal(sessions[0].messageCount, 2);
   assert.match(sessions[0].preview, /Hello!/);
 });
+
+test("chat resolves follow-up questions using the active conversation topic", () => {
+  const store = new KnowledgeStore();
+  store.add({ subject: "Delhi", predicate: "is the capital of", object: "India", source: "reference", confidence: 0.9 });
+  store.add({ subject: "Delhi", predicate: "has a population recorded as", object: "a value in the census", source: "reference", confidence: 0.8 });
+  const chat = new ChatEngine(new Reasoner(store));
+  const first = chat.reply({ message: "Tell me about Delhi" });
+  assert.match(first.message, /Delhi/);
+  const followUp = chat.reply({ sessionId: first.sessionId, message: "what about its population?" });
+  assert.match(followUp.message, /population/i);
+  assert.match(followUp.message, /Delhi/);
+});
+
+test("chat leaves follow-up wording unchanged when there is no known active topic", () => {
+  const chat = new ChatEngine(new Reasoner(new KnowledgeStore()));
+  const result = chat.reply({ message: "what about its population?" });
+  assert.match(result.message, /verified knowledge stored/);
+});
