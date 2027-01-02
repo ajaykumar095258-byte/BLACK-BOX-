@@ -110,3 +110,12 @@ The web UI can now delete a selected saved conversation. The session list refres
 - Use `related=true` to include explicitly linked records; source and confidence constraints also apply to related results.
 - Example: `GET /knowledge?q=planet&source=science&minConfidence=0.8&sortBy=confidence&limit=25`.
 - The `/reason` and `/reason/explain` endpoints accept an optional `filters` object for evidence-constrained retrieval.
+
+
+## Knowledge record management
+
+- Edit an existing record with `PATCH /knowledge/:id`; supported fields are `subject`, `predicate`, `object`, `source` and `confidence`.
+- Updates preserve the record ID and creation timestamp, refresh the duplicate-detection fingerprint, and reject collisions with another record.
+- Delete a record with `DELETE /knowledge/:id`; all relationships connected to that record are removed in the same operation.
+- Both operations persist changes immediately. The Knowledge Manager panel in the web UI provides search, edit and delete controls.
+- Management tests cover duplicate safety, fingerprint updates, relationship preservation and relationship cleanup.
