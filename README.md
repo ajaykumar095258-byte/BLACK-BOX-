@@ -138,3 +138,11 @@ The web UI can now delete a selected saved conversation. The session list refres
   "links": [{"from":0,"to":1,"relation":"same solar system"}]
 }
 ```
+
+
+## Knowledge conflict review
+
+- `GET /knowledge/conflicts` groups records sharing a subject and predicate but containing different objects.
+- Evidence is displayed with confidence, independent source count, recency and a transparent heuristic score. The score is a review aid, not proof of truth.
+- `POST /knowledge/conflicts/resolve` records a human-selected fact under the `human-conflict-resolution` provenance source. Competing records are preserved; no alternative is silently deleted.
+- The web UI provides a conflict scan and explicit per-record resolution action.
