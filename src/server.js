@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { KnowledgeStore } from "./core/knowledge-store.js";
+import { KnowledgeAuditLog } from "./core/audit-log.js";
 import { KnowledgePersistence } from "./core/persistence.js";
 import { ChatSessionPersistence } from "./core/chat-persistence.js";
 import { KnowledgeVerifier } from "./core/knowledge-verifier.js";
@@ -13,6 +14,8 @@ import { ChatEngine } from "./core/chat-engine.js";
 
 const store = new KnowledgeStore();
 const persistence = new KnowledgePersistence(process.env.BLACKBOX_DATA || "./data/knowledge.json");
+const audit = new KnowledgeAuditLog();
+const auditPath = process.env.BLACKBOX_AUDIT_DATA || "./data/knowledge-audit.json";
 const chatPersistence = new ChatSessionPersistence(process.env.BLACKBOX_CHAT_DATA || "./data/chats.json");
 const reasoner = new Reasoner(store);
 const chat = new ChatEngine(reasoner);
@@ -50,6 +53,8 @@ const server = createServer(async (req, res) => {
         : store.search(url.searchParams.get("q") || "", options);
       return send(res, 200, { records, count: records.length, filters: options });
     }
+    if (req.method === "GET" && url.pathname === "/knowledge/audit") { const limit = Math.min(500, Math.max(0, Number.parseInt(url.searchParams.get("limit") || "100", 10) || 0)); const offset = Math.max(0, Number.parseInt(url.searchParams.get("offset") || "0", 10) || 0); return send(res, 200, { events: audit.list({ recordId: url.searchParams.get("recordId") || undefined, action: url.searchParams.get("action") || undefined, limit, offset }), total: audit.snapshot().events.length }); }
+    if (req.method === "GET" && /^\\/knowledge\\/[^/]+\\/history$/.test(url.pathname)) { const id = decodeURIComponent(url.pathname.split("/")[2]); const record = store.get(id); return record ? send(res, 200, { recordId: id, events: audit.list({ recordId: id, limit: 500 }) }) : send(res, 404, { error: "knowledge record not found" }); }
     if (req.method === "GET" && url.pathname === "/knowledge/export") {
       const snapshot = store.snapshot();
       res.writeHead(200, { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="blackbox-knowledge-backup.json"' });
@@ -59,6 +64,8 @@ const server = createServer(async (req, res) => {
       const body = await readJson(req, 10000000);
       const result = store.importSnapshot(body.snapshot, body.mode || "merge");
       await persistence.save(store);
+      audit.append({ action: "import", recordIds: store.search().map(record => record.id), summary: { mode: result.mode, records: result.records, relationships: result.relationships } });
+      await audit.save(auditPath);
       return send(res, 200, { imported: true, ...result });
     }
     if (req.method === "PATCH" && /^\\/knowledge\\/[^/]+$/.test(url.pathname)) {
@@ -66,6 +73,8 @@ const server = createServer(async (req, res) => {
       const record = store.update(id, await readJson(req));
       if (!record) return send(res, 404, { error: "knowledge record not found" });
       await persistence.save(store);
+      audit.append({ action: "update", recordIds: [id], summary: { fields: ["subject", "predicate", "object", "source", "confidence"].filter(key => Object.hasOwn(record, key)) } });
+      await audit.save(auditPath);
       return send(res, 200, record);
     }
     if (req.method === "DELETE" && /^\\/knowledge\\/[^/]+$/.test(url.pathname)) {
@@ -73,18 +82,22 @@ const server = createServer(async (req, res) => {
       const result = store.delete(id);
       if (!result) return send(res, 404, { error: "knowledge record not found" });
       await persistence.save(store);
+      audit.append({ action: "delete", recordIds: [id], summary: { relationshipsDeleted: result.relationshipsDeleted } });
+      await audit.save(auditPath);
       return send(res, 200, { deleted: true, ...result });
     }
     if (req.method === "GET" && url.pathname.startsWith("/knowledge/")) { const record = store.get(url.pathname.split("/").at(-1)); return record ? send(res, 200, record) : send(res, 404, { error: "knowledge record not found" }); }
-    if (req.method === "POST" && url.pathname === "/knowledge") { const record = store.add(await readJson(req)); await persistence.save(store); return send(res, 201, record); }
-    if (req.method === "POST" && url.pathname === "/knowledge/bulk") { const body = await readJson(req, 1000000); const result = learning.bulk(body.records, body.links || []); await persistence.save(store); return send(res, 201, result); }
-    if (req.method === "POST" && url.pathname === "/learn") { const result = learning.ingest((await readJson(req)).records); await persistence.save(store); return send(res, 201, result); }
+    if (req.method === "POST" && url.pathname === "/knowledge") { const record = store.add(await readJson(req)); await persistence.save(store); audit.append({ action: record.duplicate ? "duplicate-source-added" : "create", recordIds: [record.id], summary: { source: record.source, duplicate: record.duplicate } }); await audit.save(auditPath); return send(res, 201, record); }
+    if (req.method === "POST" && url.pathname === "/knowledge/bulk") { const body = await readJson(req, 1000000); const result = learning.bulk(body.records, body.links || []); await persistence.save(store); audit.append({ action: "bulk-import", recordIds: result.records.map(record => record.id), summary: { accepted: result.accepted, newRecords: result.newRecords, duplicates: result.duplicates, relationshipsCreated: result.relationshipsCreated } }); await audit.save(auditPath); return send(res, 201, result); }
+    if (req.method === "POST" && url.pathname === "/learn") { const result = learning.ingest((await readJson(req)).records); await persistence.save(store); audit.append({ action: "learn", recordIds: store.search().slice(-result.accepted).map(record => record.id), summary: { accepted: result.accepted, newRecords: result.newRecords, duplicates: result.duplicates } }); await audit.save(auditPath); return send(res, 201, result); }
     if (req.method === "GET" && url.pathname === "/knowledge/conflicts") return send(res, 200, { conflicts: verifier.conflictGroups() });
     if (req.method === "POST" && url.pathname === "/knowledge/conflicts/resolve") {
       const body = await readJson(req);
       if (typeof body.subject !== "string" || typeof body.predicate !== "string" || typeof body.recordId !== "string") return send(res, 400, { error: "subject, predicate and recordId are required" });
       const result = verifier.resolve(body.subject, body.predicate, body.recordId);
       await persistence.save(store);
+      audit.append({ action: "conflict-resolution", recordIds: [body.recordId], summary: { subject: body.subject, predicate: body.predicate } });
+      await audit.save(auditPath);
       return send(res, 200, result);
     }
     if (req.method === "GET" && url.pathname === "/verify") return send(res, 200, { records: verifier.inspectAll() });
@@ -138,4 +151,5 @@ async function readJson(req, maxBytes = 100000) {
 const port = Number(process.env.PORT || 3000);
 await persistence.load(store);
 await chatPersistence.load(chat);
+await audit.load(auditPath);
 server.listen(port, process.env.HOST || "127.0.0.1", () => console.log("BLACKBOX runtime listening on :" + port));
