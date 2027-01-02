@@ -1,30 +1,63 @@
 import { createHash } from "node:crypto";
 const normalize = (value) => String(value ?? "").trim().replace(/\s+/g, " ");
 const digest = (value) => createHash("sha256").update(value).digest("hex");
+
 export class KnowledgeStore {
-  #records = new Map(); #fingerprints = new Map(); #edges = new Map(); #nextId = 1;
+  #records = new Map();
+  #fingerprints = new Map();
+  #edges = new Map();
+  #nextId = 1;
+
   add({ subject, predicate, object, source = "user", confidence = 1 } = {}) {
-    subject = normalize(subject); predicate = normalize(predicate); object = normalize(object); source = normalize(source) || "unknown";
+    subject = normalize(subject);
+    predicate = normalize(predicate);
+    object = normalize(object);
+    source = normalize(source) || "unknown";
     if (!subject || !predicate || !object) throw new TypeError("subject, predicate and object are required");
     if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) throw new RangeError("confidence must be between 0 and 1");
     const fingerprint = digest([subject, predicate, object].map(x => x.toLocaleLowerCase()).join("\0"));
     const existing = this.#fingerprints.get(fingerprint);
-    if (existing) { const record = this.#records.get(existing); if (!record.sources.includes(source)) record.sources.push(source); record.confidence = Math.max(record.confidence, confidence); return { ...structuredClone(record), duplicate: true }; }
+    if (existing) {
+      const record = this.#records.get(existing);
+      if (!record.sources.includes(source)) record.sources.push(source);
+      record.confidence = Math.max(record.confidence, confidence);
+      return { ...structuredClone(record), duplicate: true };
+    }
     const id = String(this.#nextId++).padStart(12, "0");
     const record = { id, subject, predicate, object, source, sources: [source], confidence, createdAt: new Date().toISOString() };
-    this.#records.set(id, record); this.#fingerprints.set(fingerprint, id);
+    this.#records.set(id, record);
+    this.#fingerprints.set(fingerprint, id);
     return { ...structuredClone(record), duplicate: false };
   }
-  get(id) { const record = this.#records.get(String(id)); return record ? structuredClone(record) : null; }
-  search(query = "", { limit = Infinity, offset = 0 } = {}) {
+
+  get(id) {
+    const record = this.#records.get(String(id));
+    return record ? structuredClone(record) : null;
+  }
+
+  search(query = "", options = {}) {
+    const {
+      limit = Infinity, offset = 0, source, minConfidence = 0,
+      subject, predicate, object, sortBy = "relevance"
+    } = options;
+    if (!Number.isFinite(minConfidence) || minConfidence < 0 || minConfidence > 1) throw new RangeError("minConfidence must be between 0 and 1");
+    if (!["relevance", "confidence", "newest", "oldest"].includes(sortBy)) throw new Error("sortBy must be relevance, confidence, newest or oldest");
     const q = normalize(query).toLocaleLowerCase();
-    const tokens = [...new Set(q.match(/[\\p{L}\\p{N}]+/gu) || [])];
+    const tokens = [...new Set(q.match(/[\p{L}\p{N}]+/gu) || [])];
     const start = Number.isInteger(offset) && offset > 0 ? offset : 0;
     const max = limit === Infinity ? Infinity : Math.max(0, Number.isInteger(limit) ? limit : 0);
-    if (!q) return [...this.#records.values()].slice(start, start + max).map(r => structuredClone(r));
-    if (!tokens.length) return [];
+    const sourceFilter = source === undefined || source === null || source === "" ? null : normalize(source).toLocaleLowerCase();
+    const filters = [
+      ["subject", subject],
+      ["predicate", predicate],
+      ["object", object]
+    ].filter(([, value]) => value !== undefined && value !== null && value !== "")
+      .map(([field, value]) => [field, normalize(value).toLocaleLowerCase()]);
     const ranked = [];
     for (const record of this.#records.values()) {
+      if (record.confidence < minConfidence) continue;
+      if (sourceFilter && !record.sources.some(item => item.toLocaleLowerCase() === sourceFilter)) continue;
+      if (filters.some(([field, value]) => !record[field].toLocaleLowerCase().includes(value))) continue;
       const fields = [
         { value: record.subject.toLocaleLowerCase(), weight: 5 },
         { value: record.predicate.toLocaleLowerCase(), weight: 3 },
@@ -39,38 +72,62 @@ export class KnowledgeStore {
         }
         if (tokenScore) { matched++; score += tokenScore; }
       }
-      if (!matched) continue;
-      score += matched / tokens.length * 4;
-      if (q.length > 2 && [record.subject, record.predicate, record.object].some(v => v.toLocaleLowerCase().includes(q))) score += 8;
+      if (tokens.length && !matched) continue;
+      if (tokens.length) {
+        score += matched / tokens.length * 4;
+        if (q.length > 2 && [record.subject, record.predicate, record.object].some(value => value.toLocaleLowerCase().includes(q))) score += 8;
+      }
       ranked.push({ record, score });
     }
-    ranked.sort((a, b) => b.score - a.score || b.record.confidence - a.record.confidence || a.record.id.localeCompare(b.record.id));
+    ranked.sort((a, b) => {
+      if (sortBy === "confidence") return b.record.confidence - a.record.confidence || b.score - a.score || a.record.id.localeCompare(b.record.id);
+      if (sortBy === "newest") return b.record.createdAt.localeCompare(a.record.createdAt) || a.record.id.localeCompare(b.record.id);
+      if (sortBy === "oldest") return a.record.createdAt.localeCompare(b.record.createdAt) || a.record.id.localeCompare(b.record.id);
+      return b.score - a.score || b.record.confidence - a.record.confidence || a.record.id.localeCompare(b.record.id);
+    });
     return ranked.slice(start, start + max).map(({ record }) => structuredClone(record));
   }
-  searchRelated(query = "", { limit = 10 } = {}) {
-    const direct = this.search(query);
+
+  searchRelated(query = "", options = {}) {
+    const limit = Number.isInteger(options.limit) && options.limit >= 0 ? options.limit : 10;
+    const direct = this.search(query, { ...options, limit });
     const result = [...direct];
     const seen = new Set(direct.map(record => record.id));
+    if (result.length >= limit) return result.slice(0, limit);
     for (const record of direct) {
       for (const edge of this.related(record.id)) {
         const relatedId = edge.from === record.id ? edge.to : edge.from;
         if (seen.has(relatedId)) continue;
         const related = this.get(relatedId);
-        if (related) { result.push(related); seen.add(relatedId); }
+        if (related && related.confidence >= (options.minConfidence ?? 0)) {
+          result.push(related);
+          seen.add(relatedId);
+        }
         if (result.length >= limit) return result.slice(0, limit);
       }
     }
     return result.slice(0, limit);
   }
+
   link(from, to, relation = "related") {
-    from = String(from); to = String(to); relation = normalize(relation);
+    from = String(from);
+    to = String(to);
+    relation = normalize(relation);
     if (!this.#records.has(from) || !this.#records.has(to)) throw new Error("both knowledge IDs must exist");
     if (!relation) throw new TypeError("relation is required");
-    const key = from + ":" + to + ":" + relation; this.#edges.set(key, { from, to, relation }); return { ...this.#edges.get(key) };
+    const key = from + ":" + to + ":" + relation;
+    this.#edges.set(key, { from, to, relation });
+    return { ...this.#edges.get(key) };
   }
-  related(id) { id = String(id); return [...this.#edges.values()].filter(e => e.from === id || e.to === id).map(e => ({ ...e })); }
+
+  related(id) {
+    id = String(id);
+    return [...this.#edges.values()].filter(edge => edge.from === id || edge.to === id).map(edge => ({ ...edge }));
+  }
+
   stats() { return { records: this.#records.size, relationships: this.#edges.size, nextId: this.#nextId }; }
   snapshot() { return { version: 1, records: this.search(), edges: [...this.#edges.values()] }; }
+
   restore(snapshot) {
     if (!snapshot || snapshot.version !== 1 || !Array.isArray(snapshot.records) || !Array.isArray(snapshot.edges)) throw new Error("invalid knowledge snapshot");
     const idMap = new Map();
@@ -87,12 +144,16 @@ export class KnowledgeStore {
     }
     return this.stats();
   }
+
   importSnapshot(snapshot, mode = "merge") {
     if (mode !== "merge" && mode !== "replace") throw new Error("mode must be merge or replace");
     const validated = new KnowledgeStore();
     validated.restore(snapshot);
     if (mode === "replace") {
-      this.#records.clear(); this.#fingerprints.clear(); this.#edges.clear(); this.#nextId = 1;
+      this.#records.clear();
+      this.#fingerprints.clear();
+      this.#edges.clear();
+      this.#nextId = 1;
       this.restore(validated.snapshot());
       return { mode, ...this.stats() };
     }
