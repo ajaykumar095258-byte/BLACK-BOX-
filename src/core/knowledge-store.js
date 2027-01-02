@@ -112,6 +112,44 @@ export class KnowledgeStore {
     return result.slice(0, limit);
   }
 
+  update(id, changes = {}) {
+    id = String(id);
+    const current = this.#records.get(id);
+    if (!current) return null;
+    if (!changes || typeof changes !== "object" || Array.isArray(changes)) throw new TypeError("changes must be an object");
+    const subject = normalize(changes.subject ?? current.subject);
+    const predicate = normalize(changes.predicate ?? current.predicate);
+    const object = normalize(changes.object ?? current.object);
+    const source = normalize(changes.source ?? current.source) || "unknown";
+    const confidence = changes.confidence ?? current.confidence;
+    if (!subject || !predicate || !object) throw new TypeError("subject, predicate and object are required");
+    if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) throw new RangeError("confidence must be between 0 and 1");
+    const fp = value => digest(JSON.stringify([value.subject, value.predicate, value.object].map(x => x.toLocaleLowerCase())));
+    const next = { subject, predicate, object };
+    const collision = this.#fingerprints.get(fp(next));
+    if (collision && collision !== id) throw new Error("update would create a duplicate knowledge record");
+    const sources = [...new Set([...(current.sources || [current.source]), source])];
+    const updated = { ...current, subject, predicate, object, source, sources, confidence, updatedAt: new Date().toISOString() };
+    this.#fingerprints.delete(fp(current));
+    this.#fingerprints.set(fp(updated), id);
+    this.#records.set(id, updated);
+    return structuredClone(updated);
+  }
+
+  delete(id) {
+    id = String(id);
+    const record = this.#records.get(id);
+    if (!record) return null;
+    const fp = digest(JSON.stringify([record.subject, record.predicate, record.object].map(x => x.toLocaleLowerCase())));
+    this.#records.delete(id);
+    this.#fingerprints.delete(fp);
+    let relationshipsDeleted = 0;
+    for (const [key, edge] of this.#edges) {
+      if (edge.from === id || edge.to === id) { this.#edges.delete(key); relationshipsDeleted++; }
+    }
+    return { id, relationshipsDeleted };
+  }
+
   link(from, to, relation = "related") {
     from = String(from);
     to = String(to);
