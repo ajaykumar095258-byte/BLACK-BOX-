@@ -185,18 +185,50 @@ form.addEventListener("submit", async event => {
   if (!message) return;
   input.value = "";
   input.disabled = true;
-  status.textContent = "BLACKBOX is processing…";
+  status.textContent = "BLACKBOX is responding…";
+  const pending = document.createElement("article");
+  pending.className = "message assistant";
+  const label = document.createElement("strong");
+  label.textContent = "BLACKBOX";
+  const body = document.createElement("p");
+  body.textContent = "";
+  pending.append(label, body);
+  messages.append(pending);
   try {
-    const data = await request("/chat", {
+    const response = await fetch("/chat/stream", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ sessionId, message })
     });
-    sessionId = data.sessionId;
-    renderHistory(data.history);
+    if (!response.ok || !response.body) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || "Streaming request failed");
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let completed = null;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const events = buffer.split("\\n\\n");
+      buffer = events.pop() || "";
+      for (const eventText of events) {
+        const dataLine = eventText.split("\\n").find(line => line.startsWith("data: "));
+        if (!dataLine) continue;
+        const data = JSON.parse(dataLine.slice(6));
+        if (eventText.startsWith("event: token")) body.textContent += data.token;
+        if (eventText.startsWith("event: done")) completed = data;
+      }
+    }
+    if (!completed) throw new Error("The response stream ended unexpectedly");
+    sessionId = completed.sessionId;
+    renderHistory(completed.history);
     await loadSessions();
-    status.textContent = "Local runtime · Session " + sessionId.slice(0, 8);
+    status.textContent = "Local runtime · Stream complete · Session " + sessionId.slice(0, 8);
   } catch (error) {
+    pending.remove();
     status.textContent = error.message;
   } finally {
     input.disabled = false;
