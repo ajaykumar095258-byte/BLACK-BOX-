@@ -124,7 +124,7 @@ export class KnowledgeStore {
     const confidence = changes.confidence ?? current.confidence;
     if (!subject || !predicate || !object) throw new TypeError("subject, predicate and object are required");
     if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) throw new RangeError("confidence must be between 0 and 1");
-    const fp = value => digest(JSON.stringify([value.subject, value.predicate, value.object].map(x => x.toLocaleLowerCase())));
+    const fp = value => digest([value.subject, value.predicate, value.object].map(x => x.toLocaleLowerCase()).join(String.fromCharCode(0)));
     const next = { subject, predicate, object };
     const collision = this.#fingerprints.get(fp(next));
     if (collision && collision !== id) throw new Error("update would create a duplicate knowledge record");
@@ -140,7 +140,7 @@ export class KnowledgeStore {
     id = String(id);
     const record = this.#records.get(id);
     if (!record) return null;
-    const fp = digest(JSON.stringify([record.subject, record.predicate, record.object].map(x => x.toLocaleLowerCase())));
+    const fp = digest([record.subject, record.predicate, record.object].map(x => x.toLocaleLowerCase()).join(String.fromCharCode(0)));
     this.#records.delete(id);
     this.#fingerprints.delete(fp);
     let relationshipsDeleted = 0;
