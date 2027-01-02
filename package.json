@@ -22,7 +22,9 @@
     "voice:test": "python voice-model/test_voice_runtime.py",
     "voice:status": "python voice-model/voice_runtime.py --help",
     "voice:data:prepare": "python voice-model/prepare_voice_data.py",
-    "voice:data:test": "python voice-model/test_prepare_voice_data.py"
+    "voice:data:test": "python voice-model/test_prepare_voice_data.py",
+    "voice:asr:test": "python -m unittest discover -s voice-model -p test_asr_ctc.py",
+    "voice:asr:train": "python voice-model/asr_ctc.py train"
   },
   "engines": {
     "node": ">=20"
