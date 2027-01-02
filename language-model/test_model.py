@@ -33,7 +33,15 @@ class TransformerTests(unittest.TestCase):
             result = train([source], checkpoint, steps=3, batch_size=2,
                            context_length=16, width=16, layers=1, heads=2)
             self.assertTrue(checkpoint.exists())
-            self.assertEqual(result["steps"], 3)
+            self.assertEqual(result["steps_this_run"], 3)
+            self.assertEqual(result["total_steps"], 3)
+            resumed = train([source], checkpoint, steps=2, batch_size=2,
+                            context_length=16, width=16, layers=1, heads=2,
+                            resume=True, checkpoint_interval=1)
+            self.assertTrue(resumed["resumed"])
+            self.assertEqual(resumed["total_steps"], 5)
+            saved = __import__("torch").load(checkpoint, map_location="cpu", weights_only=True)
+            self.assertIn("optimizer_state", saved)
             model, tokenizer = load_checkpoint(checkpoint)
             self.assertGreater(len(tokenizer.characters), 10)
             output = generate(checkpoint, "BLACKBOX", max_new_tokens=5, seed=4)
