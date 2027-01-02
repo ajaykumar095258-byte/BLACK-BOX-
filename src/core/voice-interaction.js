@@ -40,7 +40,13 @@ export class VoiceInteraction {
       || (/\b(?:kitna hota hai|kitna hai)\b/.test(lower) && normalizedMath.match(/[\d()]+\s*(?:[+\-*/]\s*[\d()]+\s*)+/))
       || (/\b(?:guna|jodo|ghatao|bhaag)\b/.test(lower) && normalizedMath.match(/[\d()]+\s*(?:[+\-*/]\s*[\d()]+\s*)+/));
     if (calculation) {
-      const expression = (calculation[1] || normalizedMath).replace(/\?$/, "").trim();
+      const expression = (calculation[1] || normalizedMath).toLocaleLowerCase()
+        .replace(/\b(guna|multiply|times)\b/g, "*")
+        .replace(/\b(jodo|plus|add)\b/g, "+")
+        .replace(/\b(ghatao|minus|subtract)\b/g, "-")
+        .replace(/\b(bhaag|divide|divided by)\b/g, "/")
+        .replace(/\b(kitna hota hai|kitna hai)\b/g, "")
+        .replace(/[?।]$/, "").trim();
       return { task: "calculate", expression, acknowledgement: "I am calculating that." };
     }
     return { task: "chat", message: text, acknowledgement: "Let me think about that." };
