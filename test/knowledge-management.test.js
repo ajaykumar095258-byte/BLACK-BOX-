@@ -13,7 +13,8 @@ test("update keeps identity, refreshes fingerprint and preserves relationships",
   assert.equal(updated.confidence,0.8);
   assert.equal(store.search("terrestrial")[0].id,a.id);
   assert.equal(store.related(a.id).length,1);
-  assert.equal(store.add({subject:"Earth",predicate:"is",object:"planet"}).duplicate,true);
+  assert.equal(store.add({subject:"Earth",predicate:"is",object:"terrestrial planet"}).duplicate,true);
+  assert.equal(store.add({subject:"Earth",predicate:"is",object:"planet"}).duplicate,false);
 });
 
 test("update rejects duplicate collisions without changing the original record", () => {
