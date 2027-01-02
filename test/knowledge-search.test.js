@@ -30,7 +30,7 @@ test("related search appends explicitly linked records after direct matches", ()
   const capital = store.add({ subject: "Delhi", predicate: "is capital of", object: "India" });
   const population = store.add({ subject: "Delhi", predicate: "has population context", object: "urban area" });
   store.link(capital.id, population.id, "same city");
-  const results = store.searchRelated("Delhi capital", { limit: 10 });
+  const results = store.searchRelated("capital", { limit: 10 });
   assert.equal(results[0].id, capital.id);
   assert.equal(results[1].id, population.id);
 });
