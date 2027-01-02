@@ -165,3 +165,12 @@ Knowledge records can carry structured evidence entries with a source name, evid
 - Estimates use a smoothed average of the confidence values already recorded on knowledge records and evidence entries. The default prior is 0.5 with weight 2.
 - Each observation identifies its record, type, timestamp and declared confidence. Evidence and record-source observations are counted separately; recordCount reports distinct facts.
 - These are declared-confidence estimates, not independently verified source-quality scores. BLACKBOX does not fetch source URLs or claim that repeated use proves reliability. New evidence changes the derived estimate automatically; no separate reputation database or backup migration is required.
+
+
+## Knowledge quality scoring
+
+- `GET /knowledge/quality` returns an overall summary and every record's quality estimate.
+- `GET /knowledge/:id/quality` returns the estimate for one record.
+- The explainable score combines record completeness, declared confidence, evidence coverage, evidence reliability, source diversity, and a conflict penalty.
+- Grades are `high`, `medium`, or `low`. The summary includes average score and grade/conflict counts.
+- Scores are heuristic review aids, not truth probabilities. Declared confidence and evidence reliability are not independently verified. Conflicting facts remain stored and are flagged rather than silently removed.
