@@ -5,6 +5,7 @@ from pathlib import Path
 from model import BLACKBOXLanguageTransformer, CharacterTokenizer
 from train import train
 from generate import generate, load_checkpoint
+from evaluate import evaluate
 
 
 class TransformerTests(unittest.TestCase):
@@ -48,6 +49,10 @@ class TransformerTests(unittest.TestCase):
             output = generate(checkpoint, "BLACKBOX", max_new_tokens=5, seed=4)
             self.assertTrue(output.startswith("BLACKBOX"))
             self.assertGreater(len(output), len("BLACKBOX"))
+            metrics = evaluate(checkpoint, source)
+            self.assertGreater(metrics["tokens"], 0)
+            self.assertGreater(metrics["loss"], 0)
+            self.assertGreaterEqual(metrics["perplexity"], 1)
 
     def test_tokenizer_rejects_unknown_characters(self):
         tokenizer = CharacterTokenizer.train("known")
