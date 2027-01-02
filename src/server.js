@@ -34,6 +34,17 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { status: "ok", name: "BLACKBOX", version: "0.6.0", stats: { knowledge: store.stats(), chat: chat.stats() } });
     if (req.method === "GET" && url.pathname === "/knowledge") return send(res, 200, { records: store.search(url.searchParams.get("q") || "") });
+    if (req.method === "GET" && url.pathname === "/knowledge/export") {
+      const snapshot = store.snapshot();
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="blackbox-knowledge-backup.json"' });
+      return res.end(JSON.stringify({ exportedAt: new Date().toISOString(), snapshot }, null, 2));
+    }
+    if (req.method === "POST" && url.pathname === "/knowledge/import") {
+      const body = await readJson(req, 10000000);
+      const result = store.importSnapshot(body.snapshot, body.mode || "merge");
+      await persistence.save(store);
+      return send(res, 200, { imported: true, ...result });
+    }
     if (req.method === "GET" && url.pathname.startsWith("/knowledge/")) { const record = store.get(url.pathname.split("/").at(-1)); return record ? send(res, 200, record) : send(res, 404, { error: "knowledge record not found" }); }
     if (req.method === "POST" && url.pathname === "/knowledge") { const record = store.add(await readJson(req)); await persistence.save(store); return send(res, 201, record); }
     if (req.method === "POST" && url.pathname === "/learn") { const result = learning.ingest((await readJson(req)).records); await persistence.save(store); return send(res, 201, result); }
@@ -80,9 +91,9 @@ const server = createServer(async (req, res) => {
   } catch (error) { return send(res, error.code === "ENOENT" ? 404 : 400, { error: error.message }); }
 });
 
-async function readJson(req) {
+async function readJson(req, maxBytes = 100000) {
   let raw = "";
-  for await (const chunk of req) { raw += chunk; if (raw.length > 100000) throw new Error("request body too large"); }
+  for await (const chunk of req) { raw += chunk; if (raw.length > maxBytes) throw new Error("request body too large"); }
   try { return JSON.parse(raw || "{}"); } catch { throw new Error("invalid JSON body"); }
 }
 const port = Number(process.env.PORT || 3000);
