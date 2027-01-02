@@ -87,3 +87,13 @@ RPF currently learns a small class-conditioned spatial field and generates 32x32
 ### Saved chat lifecycle
 
 The web UI can now delete a selected saved conversation. The session list refreshes after sending, editing, deleting or regenerating messages. Chat persistence is covered by a restart test that verifies history is restored and deleted sessions stay deleted after the next load.
+
+
+## Knowledge backup and restore
+
+- Export the full knowledge snapshot from `GET /knowledge/export` or the web UI.
+- Restore a JSON snapshot with `POST /knowledge/import` using `{"snapshot":{...},"mode":"merge"}` or `"replace"`.
+- Merge preserves existing records and deduplicates matching facts while remapping relationship IDs.
+- Replace validates the complete backup before changing the active store, then saves it atomically.
+- The web UI supports downloading a backup and selecting a JSON file to restore. Replace mode requires confirmation.
+- Backups include record provenance, confidence, timestamps and knowledge relationships.
