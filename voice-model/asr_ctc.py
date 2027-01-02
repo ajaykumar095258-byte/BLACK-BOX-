@@ -183,6 +183,25 @@ def train(args):
                       "trained_from_scratch": True}))
 
 
+
+def recognize(args):
+    checkpoint = torch.load(args.checkpoint, map_location=args.device, weights_only=False)
+    if checkpoint.get("architecture") != "BLACKBOX-AcousticCTC-v1":
+        raise ValueError("unsupported ASR checkpoint architecture")
+    alphabet = Alphabet(checkpoint["vocab"])
+    model = AcousticCTC(len(alphabet.symbols)).to(args.device)
+    model.load_state_dict(checkpoint["state_dict"])
+    model.eval()
+    features = acoustic_features(read_audio(args.audio)).unsqueeze(0).to(args.device)
+    with torch.no_grad():
+        token_ids = model(features)[0].argmax(dim=-1).cpu().tolist()
+    transcript = alphabet.decode(token_ids)
+    print(json.dumps({"text": transcript, "recognized": bool(transcript.strip()),
+                      "architecture": checkpoint["architecture"],
+                      "validation_cer": checkpoint.get("validation_cer"),
+                      "trained_checkpoint": True}, ensure_ascii=False))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -196,6 +215,11 @@ def main():
     fit.add_argument("--seed", type=int, default=17)
     fit.add_argument("--device", default="cpu")
     fit.set_defaults(func=train)
+    infer = sub.add_parser("recognize")
+    infer.add_argument("--audio", type=Path, required=True)
+    infer.add_argument("--checkpoint", type=Path, required=True)
+    infer.add_argument("--device", default="cpu")
+    infer.set_defaults(func=recognize)
     args = parser.parse_args()
     args.func(args)
 
