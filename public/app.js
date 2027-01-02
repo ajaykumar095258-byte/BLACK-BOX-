@@ -335,3 +335,24 @@ knowledgeSearchForm.addEventListener("submit", async event => {
   event.preventDefault();
   await searchKnowledge();
 });
+
+
+const bulkKnowledgeJson = document.querySelector("#bulk-knowledge-json");
+const bulkKnowledgeSubmit = document.querySelector("#bulk-knowledge-submit");
+const bulkKnowledgeStatus = document.querySelector("#bulk-knowledge-status");
+bulkKnowledgeSubmit.addEventListener("click", async () => {
+  let payload;
+  try { payload = JSON.parse(bulkKnowledgeJson.value); }
+  catch { bulkKnowledgeStatus.textContent = "Invalid JSON · check the input format"; return; }
+  bulkKnowledgeSubmit.disabled = true;
+  bulkKnowledgeStatus.textContent = "Validating records and relationships…";
+  try {
+    const result = await request("/knowledge/bulk", {
+      method: "POST", headers: {"content-type":"application/json"}, body: JSON.stringify(payload)
+    });
+    bulkKnowledgeStatus.textContent = "Imported " + result.accepted + " · new " + result.newRecords +
+      " · duplicates " + result.duplicates + " · relationships " + result.relationshipsCreated;
+    if (knowledgeSearchForm) await searchKnowledge();
+  } catch (error) { bulkKnowledgeStatus.textContent = error.message; }
+  finally { bulkKnowledgeSubmit.disabled = false; }
+});
