@@ -52,3 +52,17 @@ untouched for final evaluation. This commit adds the trainable architecture and
 unit tests only: it does not claim that a useful multilingual model has been
 trained. In particular, Hindi/English/Hinglish coverage depends on the actual
 transcript vocabulary and representative licensed audio in the training set.
+
+
+After training, the same checkpoint can be used for offline recognition:
+
+```bash
+python voice-model/asr_ctc.py recognize \
+  --audio /path/to/mono-16k.wav \
+  --checkpoint voice-model/checkpoints/asr-ctc.pt
+```
+
+To connect it to the Node voice endpoint, set
+`BLACKBOX_ASR_CHECKPOINT=voice-model/checkpoints/asr-ctc.pt` before starting
+BLACKBOX. Without an existing checkpoint, the runtime safely falls back to the
+enrolled-phrase recognizer; it does not pretend unrestricted ASR is available.
