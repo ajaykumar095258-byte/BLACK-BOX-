@@ -11,6 +11,7 @@ import json
 import math
 import random
 import wave
+import unicodedata
 from pathlib import Path
 
 import torch
@@ -19,6 +20,10 @@ from torch.nn.utils.rnn import pad_sequence
 
 SAMPLE_RATE = 16000
 BLANK = 0
+
+
+def normalize_text(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", str(text)).split())
 
 
 def read_audio(path: str) -> torch.Tensor:
@@ -57,9 +62,10 @@ class Alphabet:
 
     @classmethod
     def from_texts(cls, texts):
-        return cls(sorted(set("".join(texts))))
+        return cls(sorted(set("".join(normalize_text(text) for text in texts))))
 
     def encode(self, text: str) -> list[int]:
+        text = normalize_text(text)
         unknown = sorted(set(text) - self.to_id.keys())
         if unknown:
             raise ValueError("transcript contains characters absent from training vocabulary")
@@ -102,7 +108,7 @@ def load_rows(path: Path):
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.strip():
             row = json.loads(line)
-            rows.append((row["audio_path"], row["text"]))
+            rows.append((row["audio_path"], normalize_text(row["text"])))
     if not rows:
         raise ValueError(f"no samples in {path}")
     return rows
@@ -188,7 +194,7 @@ def train(args):
 
 
 def infer(audio_path: Path, checkpoint_path: Path, device: str = "cpu"):
-    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
+    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
     if checkpoint.get("architecture") != "BLACKBOX-AcousticCTC-v1":
         raise ValueError("unsupported ASR checkpoint architecture")
     if checkpoint.get("sample_rate") != SAMPLE_RATE or checkpoint.get("feature_bins") != 257:
@@ -205,6 +211,55 @@ def infer(audio_path: Path, checkpoint_path: Path, device: str = "cpu"):
             "architecture": checkpoint["architecture"],
             "validation_cer": checkpoint.get("validation_cer"),
             "trained_checkpoint": True}
+
+
+
+def evaluate_rows(rows, checkpoint_path: Path, device: str = "cpu"):
+    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
+    if checkpoint.get("architecture") != "BLACKBOX-AcousticCTC-v1":
+        raise ValueError("unsupported ASR checkpoint architecture")
+    alphabet = Alphabet(checkpoint["vocab"])
+    model = AcousticCTC(len(alphabet.symbols)).to(device)
+    model.load_state_dict(checkpoint["state_dict"])
+    model.eval()
+    char_edits = char_total = word_edits = word_total = 0
+    with torch.no_grad():
+        for audio_path, reference in rows:
+            features = acoustic_features(read_audio(audio_path)).unsqueeze(0).to(device)
+            prediction = alphabet.decode(model(features)[0].argmax(dim=-1).cpu().tolist())
+            reference = normalize_text(reference)
+            prediction = normalize_text(prediction)
+            char_edits += edit_distance(prediction, reference)
+            char_total += len(reference)
+            ref_words = reference.split()
+            pred_words = prediction.split()
+            word_edits += _word_edit_distance(pred_words, ref_words)
+            word_total += len(ref_words)
+    return {
+        "samples": len(rows),
+        "character_error_rate": char_edits / max(1, char_total),
+        "word_error_rate": word_edits / max(1, word_total),
+        "characters": char_total,
+        "words": word_total,
+        "checkpoint": str(checkpoint_path)
+    }
+
+
+def _word_edit_distance(a: list[str], b: list[str]) -> int:
+    previous = list(range(len(b) + 1))
+    for i, left in enumerate(a, 1):
+        current = [i]
+        for j, right in enumerate(b, 1):
+            current.append(min(current[-1] + 1, previous[j] + 1,
+                               previous[j - 1] + (left != right)))
+        previous = current
+    return previous[-1]
+
+
+def evaluate(args):
+    rows = load_rows(args.test)
+    result = evaluate_rows(rows, args.checkpoint, args.device)
+    print(json.dumps(result, ensure_ascii=False))
 
 
 def recognize(args):
@@ -229,6 +284,11 @@ def main():
     infer.add_argument("--checkpoint", type=Path, required=True)
     infer.add_argument("--device", default="cpu")
     infer.set_defaults(func=recognize)
+    test = sub.add_parser("evaluate")
+    test.add_argument("--test", type=Path, required=True)
+    test.add_argument("--checkpoint", type=Path, required=True)
+    test.add_argument("--device", default="cpu")
+    test.set_defaults(func=evaluate)
     args = parser.parse_args()
     args.func(args)
 
