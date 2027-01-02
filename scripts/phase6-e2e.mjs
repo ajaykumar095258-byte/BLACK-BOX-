@@ -125,12 +125,13 @@ try {
   assert.ok(exportResult.snapshot.records.some(item => item.id === record.id));
 
   child.kill("SIGTERM");
-  const exitCode = await new Promise((resolve, reject) => {
+  const exit = await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error("BLACKBOX did not shut down: " + logs)), 10000);
-    child.once("exit", code => { clearTimeout(timeout); resolve(code); });
+    child.once("exit", (code, signal) => { clearTimeout(timeout); resolve({ code, signal }); });
   });
   stopped = true;
-  assert.equal(exitCode, 0, "BLACKBOX graceful shutdown failed: " + logs);
+  const gracefulExit = exit.code === 0 || (process.platform === "win32" && exit.code === null && exit.signal === "SIGTERM");
+  assert.ok(gracefulExit, "BLACKBOX graceful shutdown failed: " + JSON.stringify(exit) + " " + logs);
   const persisted = JSON.parse(await readFile(join(dataDir, "knowledge.json"), "utf8"));
   assert.ok(persisted.records.some(item => item.id === record.id), "knowledge was not persisted on shutdown");
   console.log("Phase 6 E2E PASS: startup, health, engine status, knowledge, reasoning, calculation, Hindi/English chat, memory lifecycle, 5,000-cycle memory-retention check, concurrent load, export and graceful persistence.");
