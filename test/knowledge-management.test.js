@@ -4,7 +4,7 @@ import { KnowledgeStore } from "../src/core/knowledge-store.js";
 
 test("update keeps identity, refreshes fingerprint and preserves relationships", () => {
   const store = new KnowledgeStore();
-  const a = store.add({subject:"Earth",predicate:"is",object:"planet"});
+  const a = store.add({subject:"Earth",predicate:"is",object:"terrestrial planet"});
   const b = store.add({subject:"Solar system",predicate:"contains",object:"Earth"});
   store.link(a.id,b.id,"related");
   const updated = store.update(a.id,{object:"terrestrial planet",confidence:0.8});
