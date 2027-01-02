@@ -21,7 +21,8 @@ export class KnowledgeStore {
     const tokens = [...new Set(q.match(/[\\p{L}\\p{N}]+/gu) || [])];
     const start = Number.isInteger(offset) && offset > 0 ? offset : 0;
     const max = limit === Infinity ? Infinity : Math.max(0, Number.isInteger(limit) ? limit : 0);
-    if (!tokens.length) return [...this.#records.values()].slice(start, start + max).map(r => structuredClone(r));
+    if (!q) return [...this.#records.values()].slice(start, start + max).map(r => structuredClone(r));
+    if (!tokens.length) return [];
     const ranked = [];
     for (const record of this.#records.values()) {
       const fields = [
