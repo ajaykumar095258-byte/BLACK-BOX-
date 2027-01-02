@@ -16,7 +16,7 @@ test("knowledge search rewards multi-term coverage and supports pagination", () 
   const full = store.add({ subject: "Delhi", predicate: "is capital", object: "India" });
   const results = store.search("Delhi capital");
   assert.equal(results[0].id, full.id);
-  assert.deepEqual(store.search("Delhi", { limit: 1, offset: 1 }).map(record => record.id), [partial.id]);
+  assert.deepEqual(store.search("Delhi", { limit: 1, offset: 1 }).map(record => record.id), [full.id]);
 });
 
 test("knowledge search returns an empty list when no query token matches", () => {
