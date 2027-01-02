@@ -138,6 +138,9 @@ def train(args):
     train_rows = load_rows(args.train)
     val_rows = load_rows(args.validation)
     alphabet = Alphabet.from_texts(text for _, text in train_rows)
+    unseen = sorted(set("".join(text for _, text in val_rows)) - alphabet.to_id.keys())
+    if unseen:
+        raise ValueError("validation transcripts contain characters absent from training vocabulary: " + repr(unseen))
     if len(alphabet.symbols) < 3:
         raise ValueError("training transcripts need at least two distinct characters")
     model = AcousticCTC(len(alphabet.symbols)).to(args.device)
@@ -184,22 +187,28 @@ def train(args):
 
 
 
-def recognize(args):
-    checkpoint = torch.load(args.checkpoint, map_location=args.device, weights_only=False)
+def infer(audio_path: Path, checkpoint_path: Path, device: str = "cpu"):
+    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
     if checkpoint.get("architecture") != "BLACKBOX-AcousticCTC-v1":
         raise ValueError("unsupported ASR checkpoint architecture")
+    if checkpoint.get("sample_rate") != SAMPLE_RATE or checkpoint.get("feature_bins") != 257:
+        raise ValueError("checkpoint audio feature configuration is incompatible")
     alphabet = Alphabet(checkpoint["vocab"])
-    model = AcousticCTC(len(alphabet.symbols)).to(args.device)
+    model = AcousticCTC(len(alphabet.symbols)).to(device)
     model.load_state_dict(checkpoint["state_dict"])
     model.eval()
-    features = acoustic_features(read_audio(args.audio)).unsqueeze(0).to(args.device)
+    features = acoustic_features(read_audio(str(audio_path))).unsqueeze(0).to(device)
     with torch.no_grad():
         token_ids = model(features)[0].argmax(dim=-1).cpu().tolist()
     transcript = alphabet.decode(token_ids)
-    print(json.dumps({"text": transcript, "recognized": bool(transcript.strip()),
-                      "architecture": checkpoint["architecture"],
-                      "validation_cer": checkpoint.get("validation_cer"),
-                      "trained_checkpoint": True}, ensure_ascii=False))
+    return {"text": transcript, "recognized": bool(transcript.strip()),
+            "architecture": checkpoint["architecture"],
+            "validation_cer": checkpoint.get("validation_cer"),
+            "trained_checkpoint": True}
+
+
+def recognize(args):
+    print(json.dumps(infer(args.audio, args.checkpoint, args.device), ensure_ascii=False))
 
 
 def main():
