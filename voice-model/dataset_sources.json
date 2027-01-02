@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "policy": {
+    "automaticCrawling": false,
+    "requirePerDatasetLicenseCheck": true,
+    "requireSpeakerConsent": true,
+    "preserveAttribution": true,
+    "splitBySpeaker": true,
+    "allowedLicenses": [
+      "CC0-1.0",
+      "CC-BY-4.0"
+    ]
+  },
+  "sources": [
+    {
+      "id": "mozilla-common-voice",
+      "name": "Mozilla Common Voice",
+      "tasks": [
+        "ASR"
+      ],
+      "license": "CC0-1.0",
+      "licenseScope": "Verify the exact downloaded locale/release in Mozilla Data Collective; dataset-specific terms override this registry entry.",
+      "url": "https://commonvoice.mozilla.org/datasets",
+      "notes": "Community-recorded audio paired with validated text; includes diverse accents and spontaneous-speech initiatives."
+    },
+    {
+      "id": "librispeech",
+      "name": "LibriSpeech",
+      "tasks": [
+        "ASR",
+        "alignment"
+      ],
+      "license": "CC-BY-4.0",
+      "url": "https://www.openslr.org/12",
+      "notes": "Read audiobook speech; retain required attribution."
+    },
+    {
+      "id": "multilingual-librispeech",
+      "name": "Multilingual LibriSpeech",
+      "tasks": [
+        "ASR",
+        "alignment"
+      ],
+      "license": "CC-BY-4.0",
+      "url": "https://www.openslr.org/94",
+      "notes": "Multilingual audiobook speech; confirm the exact archive terms before use."
+    },
+    {
+      "id": "fleurs",
+      "name": "FLEURS",
+      "tasks": [
+        "ASR",
+        "evaluation"
+      ],
+      "license": "CC-BY-4.0",
+      "url": "https://huggingface.co/datasets/google/fleurs",
+      "notes": "Multilingual speech benchmark; use only permitted training splits and keep evaluation speakers/data held out."
+    }
+  ]
+}

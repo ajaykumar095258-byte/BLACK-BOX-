@@ -29,6 +29,8 @@ jobs:
         run: npm run language:test
       - name: Test BLACKBOX offline voice primitives
         run: npm run voice:test
+      - name: Test BLACKBOX voice dataset consent and license pipeline
+        run: npm run voice:data:test
       - name: Verify dataset license filtering
         run: python image-model/test_prepare_coco.py
       - name: Train BLACKBOX RPF and verify a real PNG output

@@ -20,7 +20,9 @@
     "platform:check": "node scripts/platform-smoke.mjs",
     "package:portable": "node scripts/package.mjs",
     "voice:test": "python voice-model/test_voice_runtime.py",
-    "voice:status": "python voice-model/voice_runtime.py --help"
+    "voice:status": "python voice-model/voice_runtime.py --help",
+    "voice:data:prepare": "python voice-model/prepare_voice_data.py",
+    "voice:data:test": "python voice-model/test_prepare_voice_data.py"
   },
   "engines": {
     "node": ">=20"
