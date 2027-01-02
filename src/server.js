@@ -14,6 +14,7 @@ import { ImageGenerator } from "./core/image-generator.js";
 import { Reasoner } from "./core/reasoner.js";
 import { ChatEngine } from "./core/chat-engine.js";
 import { LanguageModelClient } from "./core/language-model-client.js";
+import { UnifiedAICore } from "./core/unified-ai-core.js";
 import { RelationshipDiscovery } from "./core/relationship-discovery.js";
 
 const store = new KnowledgeStore();
@@ -25,12 +26,13 @@ const reasoner = new Reasoner(store);
 const relationshipDiscovery = new RelationshipDiscovery(store);
 const languageModel = new LanguageModelClient();
 const chat = new ChatEngine(reasoner, languageModel);
+const aiCore = new UnifiedAICore({ chat, reasoner, media: new MediaEngine(), imageGenerator: new ImageGenerator(), knowledgeStore: store });
 const verifier = new KnowledgeVerifier(store);
 const quality = new KnowledgeQualityScorer(store, verifier);
 const sourceReputation = new KnowledgeSourceReputation(store);
 const learning = new LearningIngest(store, verifier);
-const media = new MediaEngine();
-const imageGenerator = new ImageGenerator();
+const media = aiCore.engines.media;
+const imageGenerator = aiCore.engines.imageGenerator;
 const staticFiles = { "/": ["./public/index.html", "text/html; charset=utf-8"], "/app.js": ["./public/app.js", "text/javascript; charset=utf-8"], "/style.css": ["./public/style.css", "text/css; charset=utf-8"] };
 const send = (res, status, data) => { res.writeHead(status, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(data)); };
 
@@ -117,9 +119,12 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/verify") return send(res, 200, { records: verifier.inspectAll() });
     if (req.method === "GET" && url.pathname.startsWith("/verify/")) { const record = store.get(url.pathname.split("/").at(-1)); return record ? send(res, 200, verifier.inspect(record)) : send(res, 404, { error: "knowledge record not found" }); }
-    if (req.method === "POST" && url.pathname === "/chat") { const result = await chat.replyWithModel(await readJson(req)); await chatPersistence.save(chat); return send(res, 200, result); }
+    if (req.method === "GET" && url.pathname === "/ai/status") return send(res, 200, aiCore.status());
+    if (req.method === "POST" && url.pathname === "/ai/execute") { const output = await aiCore.execute(await readJson(req)); if (output.task === "chat") await chatPersistence.save(chat); return send(res, 200, output); }
+    if (req.method === "POST" && url.pathname === "/chat") { const output = await aiCore.execute({ ...await readJson(req), task: "chat" }); await chatPersistence.save(chat); return send(res, 200, output.result); }
     if (req.method === "POST" && url.pathname === "/chat/stream") {
-      const result = await chat.replyWithModel(await readJson(req));
+      const output = await aiCore.execute({ ...await readJson(req), task: "chat" });
+      const result = output.result;
       await chatPersistence.save(chat);
       res.writeHead(200, {
         "content-type": "text/event-stream; charset=utf-8",
@@ -162,12 +167,12 @@ const server = createServer(async (req, res) => {
       await chatPersistence.save(chat);
       return deleted ? send(res, 200, { deleted: true, sessionId }) : send(res, 404, { error: "chat session not found" });
     }
-    if (req.method === "POST" && url.pathname === "/reason") { const body = await readJson(req); if (typeof body.query !== "string") return send(res, 400, { error: "query is required" }); return send(res, 200, reasoner.answer(body.query, body.filters || {})); }
+    if (req.method === "POST" && url.pathname === "/reason") { const body = await readJson(req); return send(res, 200, (await aiCore.execute({ ...body, task: "reason" })).result); }
     if (req.method === "POST" && url.pathname === "/reason/explain") { const body = await readJson(req); if (typeof body.query !== "string") return send(res, 400, { error: "query is required" }); return send(res, 200, reasoner.explain(body.query, body.filters || {})); }
-    if (req.method === "POST" && url.pathname === "/calculate") return send(res, 200, reasoner.calculate((await readJson(req)).expression));
+    if (req.method === "POST" && url.pathname === "/calculate") return send(res, 200, (await aiCore.execute({ ...await readJson(req), task: "calculate" })).result);
     if (req.method === "GET" && url.pathname === "/media/capabilities") return send(res, 200, media.capabilities());
     if (req.method === "POST" && url.pathname === "/media/generate") {
-      const result = await imageGenerator.generate((await readJson(req)).prompt);
+      const result = (await aiCore.execute({ ...await readJson(req), task: "image" })).result;
       return send(res, 201, result);
     }
     if (req.method === "POST" && url.pathname === "/media/jobs") return send(res, 202, media.createJob(await readJson(req)));
