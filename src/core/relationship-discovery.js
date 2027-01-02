@@ -23,7 +23,7 @@ export class RelationshipDiscovery {
         const rightFields = [right.subject, right.predicate, right.object].map(normalize);
         const rightTerms = new Set(rightFields.flatMap(terms));
         const shared = [...leftTerms].filter(term => rightTerms.has(term)).sort();
-        const exactFields = leftFields.flatMap((value, index) => rightFields.map((other, otherIndex) => value && value === other ? { left: ["subject","predicate","object"][index], right: ["subject","predicate","object"][otherIndex] } : null)).filter(Boolean);
+        const exactFields = leftFields.flatMap((value, index) => rightFields.map((other, otherIndex) => value && value === other && (index !== 1 || otherIndex !== 1) ? { left: ["subject","predicate","object"][index], right: ["subject","predicate","object"][otherIndex] } : null)).filter(Boolean);
         const unionSize = new Set([...leftTerms, ...rightTerms]).size;
         const overlap = unionSize ? shared.length / unionSize : 0;
         const score = exactFields.length ? Math.max(0.85, Math.min(1, 0.85 + exactFields.length * 0.05)) : Math.min(0.8, overlap);
