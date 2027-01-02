@@ -8,6 +8,7 @@ const voiceReply = document.querySelector("#voice-reply");
 let busy = false;
 let listening = false;
 let activeAudio = null;
+let captureController = null;
 
 function resample(samples, sourceRate, targetRate) {
   if (sourceRate === targetRate) return samples;
@@ -48,39 +49,55 @@ function encodeWav(samples, sampleRate) {
   return btoa(binary);
 }
 
-async function capture() {
+async function capture({ signal } = {}) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("Microphone capture is unavailable in this browser");
+  if (signal?.aborted) throw new DOMException("Capture cancelled", "AbortError");
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  if (signal?.aborted) {
+    stream.getTracks().forEach(track => track.stop());
+    throw new DOMException("Capture cancelled", "AbortError");
+  }
   const context = new AudioContext();
+  const sourceRate = context.sampleRate;
   const source = context.createMediaStreamSource(stream);
   const processor = context.createScriptProcessor(4096, 1, 1);
   const mute = context.createGain();
   mute.gain.value = 0;
   const chunks = [];
   let length = 0;
-  const captureMs = 4000;
   const started = performance.now();
   return new Promise((resolve, reject) => {
     let finished = false;
     const cleanup = async () => {
       processor.onaudioprocess = null;
-      source.disconnect(); processor.disconnect(); mute.disconnect();
+      signal?.removeEventListener("abort", abort);
+      try { source.disconnect(); } catch {}
+      try { processor.disconnect(); } catch {}
+      try { mute.disconnect(); } catch {}
       stream.getTracks().forEach(track => track.stop());
-      await context.close();
+      if (context.state !== "closed") await context.close();
     };
+    const finish = async (error) => {
+      if (finished) return;
+      finished = true;
+      try {
+        await cleanup();
+        if (error) reject(error);
+        else {
+          const joined = new Float32Array(length);
+          let offset = 0;
+          for (const chunk of chunks) { joined.set(chunk, offset); offset += chunk.length; }
+          resolve(encodeWav(resample(joined, sourceRate, 16000), 16000));
+        }
+      } catch (cleanupError) { reject(cleanupError); }
+    };
+    const abort = () => void finish(new DOMException("Capture cancelled", "AbortError"));
+    signal?.addEventListener("abort", abort, { once: true });
     processor.onaudioprocess = event => {
       if (finished) return;
       const data = new Float32Array(event.inputBuffer.getChannelData(0));
       chunks.push(data); length += data.length;
-      if (performance.now() - started >= captureMs) {
-        finished = true;
-        void cleanup().then(() => {
-          const joined = new Float32Array(length);
-          let offset = 0;
-          for (const chunk of chunks) { joined.set(chunk, offset); offset += chunk.length; }
-          resolve(encodeWav(resample(joined, context.sampleRate, 16000), 16000));
-        }).catch(reject);
-      }
+      if (performance.now() - started >= 4000) void finish();
     };
     source.connect(processor); processor.connect(mute); mute.connect(context.destination);
   });
@@ -99,13 +116,14 @@ async function post(path, payload) {
 
 async function playSpeech(audioBase64) {
   if (!audioBase64) return;
-  activeAudio = new Audio("data:audio/wav;base64," + audioBase64);
+  const audio = new Audio("data:audio/wav;base64," + audioBase64);
+  activeAudio = audio;
   await new Promise((resolve, reject) => {
-    activeAudio.addEventListener("ended", resolve, { once: true });
-    activeAudio.addEventListener("error", reject, { once: true });
-    activeAudio.addEventListener("pause", () => { if (!listening) resolve(); }, { once: true });
-    activeAudio.play().catch(reject);
-  }).finally(() => { activeAudio = null; });
+    audio.addEventListener("ended", resolve, { once: true });
+    audio.addEventListener("error", reject, { once: true });
+    audio.addEventListener("pause", resolve, { once: true });
+    audio.play().catch(reject);
+  }).finally(() => { if (activeAudio === audio) activeAudio = null; });
 }
 
 function setListening(value) {
@@ -114,43 +132,50 @@ function setListening(value) {
   stopButton.disabled = !value;
   enrollButton.disabled = value;
   talkButton.disabled = value;
-  if (!value && activeAudio) {
-    activeAudio.pause();
-    activeAudio = null;
+  if (!value) {
+    captureController?.abort();
+    captureController = null;
+    if (activeAudio) {
+      activeAudio.pause();
+      activeAudio = null;
+    }
   }
 }
 
 async function runVoiceAction(action) {
   if (busy || listening) return;
   busy = true;
+  captureController = new AbortController();
   enrollButton.disabled = true;
   talkButton.disabled = true;
   startButton.disabled = true;
   voiceStatus.textContent = "Microphone active · speak now";
   voiceReply.textContent = "";
   try {
-    const audioBase64 = await capture();
+    const audioBase64 = await capture({ signal: captureController.signal });
     if (action === "enroll") {
       const phrase = phraseInput.value.trim();
       if (!phrase) throw new Error("Type the exact phrase you are going to say before enrolling it");
       const result = await post("/voice/enroll", { phrase, audioBase64 });
-      voiceStatus.textContent = "Phrase enrolled: " + result.label + " · templates " + result.templates;
+      const responseText = "Phrase enrolled: " + result.label + ". You can say it now.";
+      voiceStatus.textContent = responseText;
+      voiceReply.textContent = responseText;
+      const speech = await post("/voice/speak", { text: responseText });
+      await playSpeech(speech.audioBase64);
       return;
     }
     voiceStatus.textContent = "Recognizing your voice locally…";
     const result = await post("/voice/turn/audio", { audioBase64 });
-    if (!result.recognized) {
-      voiceStatus.textContent = result.recognition?.reason || "Phrase not recognized";
-      voiceReply.textContent = result.responseText || "Enroll this phrase first.";
-      return;
-    }
-    voiceReply.textContent = result.responseText;
-    voiceStatus.textContent = "BLACKBOX completed the " + result.task + " task · turn " + result.turn;
+    voiceReply.textContent = result.responseText || "I could not process that audio.";
+    voiceStatus.textContent = result.recognized
+      ? "BLACKBOX completed the " + result.task + " task · turn " + result.turn
+      : result.recognition?.reason || "Phrase not recognized";
     await playSpeech(result.speech?.audioBase64);
   } catch (error) {
-    voiceStatus.textContent = error.message;
+    if (error.name !== "AbortError") voiceStatus.textContent = error.message;
   } finally {
     busy = false;
+    captureController = null;
     if (!listening) {
       enrollButton.disabled = false;
       talkButton.disabled = false;
@@ -165,11 +190,13 @@ async function handsFreeLoop() {
   voiceStatus.textContent = "Hands-free listening · speak a phrase you enrolled";
   try {
     while (listening) {
-      const audioBase64 = await capture();
+      captureController = new AbortController();
+      const audioBase64 = await capture({ signal: captureController.signal });
+      captureController = null;
       if (!listening) break;
       const result = await post("/voice/turn/audio", { audioBase64 });
       if (!result.recognized) {
-        voiceStatus.textContent = result.recognition?.reason || "Listening for an enrolled phrase…";
+        voiceStatus.textContent = "Listening · " + (result.recognition?.reason || "waiting for an enrolled phrase");
         continue;
       }
       voiceReply.textContent = result.responseText;
@@ -178,7 +205,7 @@ async function handsFreeLoop() {
       if (listening) voiceStatus.textContent = "Hands-free listening · speak your next command";
     }
   } catch (error) {
-    voiceStatus.textContent = error.message;
+    if (error.name !== "AbortError") voiceStatus.textContent = error.message;
   } finally {
     setListening(false);
   }
