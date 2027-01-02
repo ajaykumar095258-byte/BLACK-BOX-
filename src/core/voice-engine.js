@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdtemp, readFile, rm, writeFile, access } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -104,9 +105,9 @@ export class VoiceEngine {
   status() {
     return {
       connected: true,
-      mode: this.asrCheckpoint ? "trained-ctc-with-enrolled-phrase-fallback" : "offline-enrolled-phrase-recognition",
-      unrestrictedSpeechToText: Boolean(this.asrCheckpoint),
-      asrCheckpoint: this.asrCheckpoint || null,
+      mode: this.asrCheckpoint && existsSync(this.asrCheckpoint) ? "trained-ctc-with-enrolled-phrase-fallback" : "offline-enrolled-phrase-recognition",
+      unrestrictedSpeechToText: Boolean(this.asrCheckpoint && existsSync(this.asrCheckpoint)),
+      asrCheckpoint: this.asrCheckpoint && existsSync(this.asrCheckpoint) ? this.asrCheckpoint : null,
       synthesis: "experimental-formant",
       storePath: this.storePath
     };
