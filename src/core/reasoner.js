@@ -1,11 +1,20 @@
+const STOP_WORDS = new Set(["a","an","the","is","are","was","were","be","been","being","what","which","who","whom","whose","where","when","why","how","does","do","did","can","could","would","should","tell","me","about","please","explain","describe","of","to","for","in","on","at","and","or","with","from","it","its"]);
+const queryTerms = query => (query.toLocaleLowerCase().match(/[\\p{L}\\p{N}]+/gu) || []).filter(term => !STOP_WORDS.has(term));
+
 export class Reasoner {
   constructor(store) { this.store = store; }
   answer(query, filters = {}) {
     if (typeof query !== "string" || !query.trim()) return { ok: false, answer: "Please provide a question.", evidence: [], confidence: 0 };
-    const matches = this.store.searchRelated(query, { limit: 10, ...filters });
+    const original = query.trim();
+    const terms = queryTerms(original);
+    const normalized = terms.join(" ");
+    let matches = this.store.searchRelated(original, { limit: 10, ...filters });
+    if (!matches.length && normalized && normalized !== original.toLocaleLowerCase()) {
+      matches = this.store.searchRelated(normalized, { limit: 10, ...filters });
+    }
     if (!matches.length) return { ok: false, answer: "I don't have a verified knowledge record for that yet.", evidence: [], confidence: 0 };
     const best = matches.slice(0, 10);
-    return { ok: true, answer: best.map(r => [r.subject, r.predicate, r.object].join(" — ")).join("\n"), evidence: best.map(({ id, source, sources, confidence }) => ({ id, source, sources, confidence })), confidence: best.reduce((sum, r) => sum + r.confidence, 0) / best.length };
+    return { ok: true, answer: best.map(r => [r.subject, r.predicate, r.object].join(" — ")).join("\\n"), evidence: best.map(({ id, source, sources, confidence }) => ({ id, source, sources, confidence })), confidence: best.reduce((sum, r) => sum + r.confidence, 0) / best.length };
   }
   explain(query, filters = {}) {
     const result = this.answer(query, filters);
