@@ -117,7 +117,7 @@ export class KnowledgeStore {
     }
     ranked.sort((a, b) => {
       if (sortBy === "confidence") return b.record.confidence - a.record.confidence || b.score - a.score || a.record.id.localeCompare(b.record.id);
-      if (sortBy === "newest") return b.record.createdAt.localeCompare(a.record.createdAt) || a.record.id.localeCompare(b.record.id);
+      if (sortBy === "newest") return b.record.createdAt.localeCompare(a.record.createdAt) || b.record.id.localeCompare(a.record.id);
       if (sortBy === "oldest") return a.record.createdAt.localeCompare(b.record.createdAt) || a.record.id.localeCompare(b.record.id);
       return b.score - a.score || b.record.confidence - a.record.confidence || a.record.id.localeCompare(b.record.id);
     });
