@@ -60,7 +60,7 @@ class TransformerTests(unittest.TestCase):
             first, second = root / "a.txt", root / "b.txt"
             first.write_text("first document", encoding="utf-8")
             second.write_text("second document", encoding="utf-8")
-            self.assertEqual(load_corpus([first, second]), "first document\\nsecond document")
+            self.assertEqual(load_corpus([first, second]), "first document\nsecond document")
 
     def test_tokenizer_rejects_unknown_characters(self):
         tokenizer = CharacterTokenizer.train("known")
