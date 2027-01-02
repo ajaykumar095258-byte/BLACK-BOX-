@@ -8,6 +8,17 @@
 <main class="shell">
 <header class="topbar"><div class="brand"><span class="mark">B</span><div><h1>BLACKBOX</h1><p>Independent intelligence system</p></div></div><span class="online"><i></i> LOCAL CORE</span></header>
 <section class="hero"><p class="eyebrow">KNOWLEDGE · REASONING · MEMORY · IMAGE LEARNING</p><h2>Build knowledge.<br><em>Unlock intelligence.</em></h2><p class="intro">A locally running experimental knowledge, reasoning and image-learning engine. Its capabilities grow as verified systems and knowledge are added.</p></section>
+<section class="voice-panel" aria-labelledby="voice-title">
+  <div class="panel-head"><div><h3 id="voice-title">BLACKBOX Voice</h3><p>Offline voice command enrollment · speak-to-speak experimental runtime</p></div><span class="field-tag">VOICE CORE</span></div>
+  <div class="voice-console">
+    <label for="voice-phrase">Phrase to enroll</label>
+    <input id="voice-phrase" maxlength="240" placeholder="Example: calculate eight times nine">
+    <div class="voice-actions"><button id="voice-enroll" type="button">Enroll my voice</button><button id="voice-talk" type="button">Speak to BLACKBOX</button></div>
+    <p id="voice-status" role="status">Checking local voice runtime…</p>
+    <p id="voice-reply" aria-live="polite"></p>
+    <small>Current recognizer matches phrases you enroll locally; unrestricted speech transcription is not yet available.</small>
+  </div>
+</section>
 <section class="chat-panel"><div class="panel-head"><div><h3>BLACKBOX Chat</h3><p>Early runtime · evidence-based responses</p></div><div class="panel-actions"><select id="chat-sessions" aria-label="Saved conversations"><option value="">Recent chats</option></select><button id="clear-chat" class="message-action" type="button">New chat</button><button id="delete-session" class="message-action" type="button">Delete chat</button><span class="pulse"></span></div></div>
 <div id="messages" class="messages" aria-live="polite"><article class="message assistant"><span class="role">BLACKBOX</span><p>System online. Say hello, try a calculation, or ask about knowledge stored in this runtime.</p></article></div>
 <form id="chat-form" class="composer"><input id="message" autocomplete="off" maxlength="4000" placeholder="Message BLACKBOX…" aria-label="Message BLACKBOX"><button type="submit">Send ↗</button></form>
@@ -47,5 +58,5 @@
   <p id="conflicts-status" class="image-status">Scan stored knowledge for conflicting facts.</p>
 </section>
 <footer><span>BLACKBOX ENGINE</span><span>VERSION 0.6.0 · EXPERIMENTAL BUILD</span></footer>
-</main><script type="module" src="/app.js"></script>
+</main><script type="module" src="/app.js"></script><script type="module" src="/voice.js"></script>
 </body></html>
