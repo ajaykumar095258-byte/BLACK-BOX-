@@ -18,6 +18,16 @@
   <p id="image-status" class="image-status">No external model or image API. Train the model locally before generating.</p>
   <div id="image-result" class="image-result" aria-live="polite"></div>
 </section>
+<section class="image-panel">
+  <div class="panel-head"><div><h3>Knowledge Backup</h3><p>Export or restore BLACKBOX knowledge and relationships</p></div><span class="field-tag">JSON</span></div>
+  <div class="composer backup-controls">
+    <button id="export-knowledge" type="button">Export backup ↓</button>
+    <input id="import-knowledge-file" type="file" accept="application/json,.json" aria-label="Choose knowledge backup file">
+    <select id="import-mode" aria-label="Import mode"><option value="merge">Merge with existing</option><option value="replace">Replace existing</option></select>
+    <button id="import-knowledge" type="button">Restore backup ↑</button>
+  </div>
+  <p id="backup-status" class="image-status">Backups include knowledge records, sources, confidence and relationships.</p>
+</section>
 <footer><span>BLACKBOX ENGINE</span><span>VERSION 0.6.0 · EXPERIMENTAL BUILD</span></footer>
 </main><script type="module" src="/app.js"></script>
 </body></html>
